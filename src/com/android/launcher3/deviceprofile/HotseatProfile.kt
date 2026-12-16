@@ -228,6 +228,10 @@ data class HotseatProfile(
                     val maxWidth =
                         workspaceProfile.getIconToIconWidthForColumns(numWorkspaceColumns)
                     val qsbW = hotseatProfileInitialValues.minQsbWidthPx
+                    val maxTabletIconSpace =
+                        (workspaceProfile.iconSizePx * 0.5f)
+                            .toInt()
+                            .coerceAtLeast(hotseatProfileInitialValues.minIconSpacePx)
                     val spacedBorder =
                         calculateHotseatBorderSpace(
                             maxWidth - qsbW,
@@ -235,7 +239,7 @@ data class HotseatProfile(
                             numShownHotseatIcons = numShownHotseatIcons,
                             workspaceProfile = workspaceProfile,
                             maxIconSpacePx = hotseatProfileInitialValues.maxIconSpacePx,
-                        ).coerceAtLeast(hotseatProfileInitialValues.minIconSpacePx)
+                        ).coerceIn(hotseatProfileInitialValues.minIconSpacePx, maxTabletIconSpace)
                     val iconsWidth =
                         workspaceProfile.iconSizePx * numShownHotseatIcons +
                             spacedBorder * (numShownHotseatIcons - 1).coerceAtLeast(0)
