@@ -949,10 +949,17 @@ public class DeviceProfile {
                     (mDeviceProperties.getAvailableWidthPx() - (
                             mHotseatProfile.getQsbWidth() + iconExtraSpacePx))
                             / 2;
+            int hotseatBarBottomPadding = getHotseatBarBottomPadding();
+            int hotseatBarTopPadding =
+                    mDeviceProperties.getTaskbarConfiguration().isTaskbarPresent()
+                            ? max(0, mHotseatProfile.getBarSizePx()
+                                    - hotseatBarBottomPadding
+                                    - mHotseatProfile.getCellHeightPx())
+                            : 0;
             hotseatBarPadding.set(sideSpacing,
-                    0,
+                    hotseatBarTopPadding,
                     sideSpacing,
-                    getHotseatBarBottomPadding());
+                    hotseatBarBottomPadding);
         } else {
             // We want the edges of the hotseat to line up with the edges of the workspace, but the
             // icons in the hotseat are a different size, and so don't line up perfectly. To account
