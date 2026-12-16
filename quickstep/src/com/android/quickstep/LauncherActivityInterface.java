@@ -42,6 +42,7 @@ import com.android.launcher3.LauncherState;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.display.DisplayController;
+import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statehandlers.LauncherDepthController;
 import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.taskbar.TaskbarInteractor;
@@ -238,9 +239,12 @@ public final class LauncherActivityInterface extends
         if (launcher == null) {
             return false;
         }
-        if (mDesktopState.getShouldShowHomeBehindDesktop() && !launcher.hasWindowFocus()) {
-            // Home is always shown behind desktop, but it is currently not the top task, so treat
-            // it as if it is not visible.
+        if ((mDesktopState.getShouldShowHomeBehindDesktop()
+                || DesktopVisibilityController.INSTANCE.get(launcher)
+                        .isInDesktopModeAndNotInOverview(launcher.getDisplayId()))
+                && !launcher.hasWindowFocus()) {
+            // Home is behind desktop, treat it as not visible so OverviewCommandHelper
+            // starts a RecentsTransition to bring Overview above desktop windows.
             return false;
         }
         if (isInLiveTileMode()) {
