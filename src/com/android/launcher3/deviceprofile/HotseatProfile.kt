@@ -224,6 +224,29 @@ data class HotseatProfile(
 
             // Spaces should be correct when the nav buttons are not inline
             if (!hotseatProfileInitialValues.areNavButtonsInline) {
+                if (hotseatProfileInitialValues.isQsbInline && !deviceProperties.isTwoPanels) {
+                    val maxWidth =
+                        workspaceProfile.getIconToIconWidthForColumns(numWorkspaceColumns)
+                    val qsbW = hotseatProfileInitialValues.minQsbWidthPx
+                    val spacedBorder =
+                        calculateHotseatBorderSpace(
+                            maxWidth - qsbW,
+                            1,
+                            numShownHotseatIcons = numShownHotseatIcons,
+                            workspaceProfile = workspaceProfile,
+                            maxIconSpacePx = hotseatProfileInitialValues.maxIconSpacePx,
+                        ).coerceAtLeast(hotseatProfileInitialValues.minIconSpacePx)
+                    val iconsWidth =
+                        workspaceProfile.iconSizePx * numShownHotseatIcons +
+                            spacedBorder * (numShownHotseatIcons - 1).coerceAtLeast(0)
+                    return HotseatWithBorderAndSpace(
+                        widthPx = iconsWidth,
+                        numShownIcons = numShownHotseatIcons,
+                        columnSpan = borderAndSpace.columnSpan,
+                        qsbWidth = qsbW,
+                        borderSpace = spacedBorder,
+                    )
+                }
                 return HotseatWithBorderAndSpace(
                     widthPx = borderAndSpace.widthPx,
                     numShownIcons = numShownHotseatIcons,
