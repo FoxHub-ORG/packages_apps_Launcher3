@@ -236,6 +236,20 @@ public class PreviewBackground extends DelegatedCellDrawing {
             backgroundTop,
             backgroundLeft + backgroundWidth,
             backgroundTop + backgroundHeight);
+        if (isWorkspace && labelHeight > 0 && availableSpaceY > 0) {
+            int iconSize = grid.getWorkspaceProfile().getIconSizePx();
+            int gap = Math.round(6f * (iconSize / 60.f));
+            int maxBgBottom = availableSpaceY - labelHeight - gap;
+            if (outBounds.bottom > maxBgBottom) {
+                int shift = outBounds.bottom - maxBgBottom;
+                outBounds.top = Math.max(0, outBounds.top - shift);
+                outBounds.bottom = Math.min(outBounds.bottom, maxBgBottom);
+                if (outBounds.height() < iconSize / 2 && maxBgBottom >= iconSize / 2) {
+                    outBounds.top = Math.max(0, maxBgBottom - iconSize / 2);
+                    outBounds.bottom = maxBgBottom;
+                }
+            }
+        }
     }
 
     public PreviewBackground(Context context) {

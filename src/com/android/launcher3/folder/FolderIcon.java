@@ -1398,6 +1398,10 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 }
                 int textLeft = 0;
                 int textTop = bgBounds.bottom + gap;
+                int maxBottom = getHeight();
+                if (maxBottom > 0 && textTop + textHeight > maxBottom) {
+                    textTop = Math.max(bgBounds.bottom + 2, maxBottom - textHeight);
+                }
 
                 mFolderName.setPadding(0, 0, 0, 0);
                 mFolderName.layout(textLeft, textTop, textLeft + textWidth, textTop + textHeight);
@@ -1562,7 +1566,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     @Override
     public boolean performClick() {
-        boolean isEnlarged = mInfo != null && mInfo.spanX == 2 && mInfo.spanY == 2;
+        boolean isEnlarged = isMultiSpanFolder();
         if (isEnlarged) {
             ItemInfo hitItem = mPreviewItemManager.getItemAtPosition(mLastTouchX, mLastTouchY);
             if (hitItem != null && mFolder != null && !mFolder.isOpen() && !mFolder.isDestroyed()) {
