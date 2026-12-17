@@ -203,9 +203,13 @@ public class PreviewBackground extends DelegatedCellDrawing {
                 backgroundLeft = iconLeftInCell;
                 backgroundTop = iconTopInCell;
             } else if (spanX == 2 && spanY == 1) {
-                backgroundWidth = Math.max(iconSize, availableSpaceX - 2 * iconLeftInCell);
+                int borderY = grid.getWorkspaceProfile().getCellLayoutBorderSpacePx().y;
+                int verticalLen = Math.min(cardSize, Math.max(iconSize, cellHeight + borderY + iconSize));
+                int targetWidth = Math.round(verticalLen * 1.20f);
+                backgroundWidth = Math.max(iconSize,
+                        Math.min(availableSpaceX - 2 * iconLeftInCell, targetWidth));
                 backgroundHeight = iconSize;
-                backgroundLeft = iconLeftInCell;
+                backgroundLeft = Math.max(0, (availableSpaceX - backgroundWidth) / 2);
                 backgroundTop = iconTopInCell;
             } else if (spanX == 1 && spanY == 2) {
                 backgroundWidth = iconSize;

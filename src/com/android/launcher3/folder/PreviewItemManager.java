@@ -344,7 +344,7 @@ public class PreviewItemManager {
         float bgHeight = backgroundBounds.height();
 
         float targetItemSize = (spanX == 2 && spanY == 1)
-                ? standardIconSize * 0.56f
+                ? standardIconSize * 0.62f
                 : standardIconSize * 0.67f;
 
         float maxItemW = (bgWidth - Math.round(12f * density)) / cols;
