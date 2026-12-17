@@ -1010,8 +1010,16 @@ public static boolean useAlternativeQuickspaceUI(Context context) {
         return prefs.getInt(KEY_QSB_OUTER_OPACITY, 50);
     }
 
+    public static boolean isColorOSDockEnabled(Context context) {
+        return Settings.System.getIntForUser(
+                context.getContentResolver(),
+                Settings.System.COLOROS_DOCK_ENABLED,
+                1,
+                UserHandle.USER_CURRENT) != 0;
+    }
+
     public static boolean showQSB(Context context) {
-        return isGSAEnabled(context) && isQSBEnabled(context);
+        return !isColorOSDockEnabled(context) && isGSAEnabled(context) && isQSBEnabled(context);
     }
 
     private static boolean isQSBEnabled(Context context) {

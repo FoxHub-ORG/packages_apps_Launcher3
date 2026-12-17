@@ -25,15 +25,28 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.database.ContentObserver;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.AttributeSet;
+import android.view.CrossWindowBlurListeners;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewDebug;
 import android.view.ViewGroup;
+import android.view.ViewRootImpl;
 import android.widget.FrameLayout;
+
+import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
@@ -99,6 +112,25 @@ public class Hotseat extends CellLayout implements Insettable {
     private final MultiPropertyFactory mIconsTranslationXFactory;
 
     private final @Nullable View mQsb;
+    private final Paint mColorOsDockFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mColorOsDockRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mColorOsDockRect = new RectF();
+    private @Nullable BackgroundBlurDrawable mColorOsDockBlur;
+    private boolean mColorOsDockEnabled;
+    private boolean mColorOsDockObserverRegistered;
+    private final ContentObserver mColorOsDockObserver =
+            new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    mColorOsDockEnabled = Utilities.isColorOSDockEnabled(getContext());
+                    if (mQsb != null) {
+                        mQsb.setVisibility(mColorOsDockEnabled ? View.GONE : View.VISIBLE);
+                    }
+                    InvariantDeviceProfile.INSTANCE.get(getContext()).reset();
+                    requestLayout();
+                    invalidate();
+                }
+            };
 
     public Hotseat(Context context) {
         this(context, null);
@@ -134,6 +166,33 @@ public class Hotseat extends CellLayout implements Insettable {
         mIconsAlphaChannels.setUpdateVisibility(true);
         mIconsTranslationXFactory = new MultiPropertyFactory<>(getShortcutsAndWidgets(),
                 VIEW_TRANSLATE_X, ICONS_TRANSLATION_X_CHANNELS_COUNT, Float::sum);
+        mColorOsDockEnabled = Utilities.isColorOSDockEnabled(context);
+        mColorOsDockFillPaint.setStyle(Paint.Style.FILL);
+        mColorOsDockRimPaint.setStyle(Paint.Style.STROKE);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        mColorOsDockEnabled = Utilities.isColorOSDockEnabled(getContext());
+        if (!mColorOsDockObserverRegistered) {
+            getContext().getContentResolver().registerContentObserver(
+                    Settings.System.getUriFor(Settings.System.COLOROS_DOCK_ENABLED),
+                    false,
+                    mColorOsDockObserver,
+                    UserHandle.USER_ALL);
+            mColorOsDockObserverRegistered = true;
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (mColorOsDockObserverRegistered) {
+            getContext().getContentResolver().unregisterContentObserver(mColorOsDockObserver);
+            mColorOsDockObserverRegistered = false;
+        }
+        mColorOsDockBlur = null;
+        super.onDetachedFromWindow();
     }
 
     /** Provides translation X for hotseat icons for the channel. */
@@ -292,7 +351,9 @@ public class Hotseat extends CellLayout implements Insettable {
                 lp.width = grid.getHotseatProfile().getBarSizePx() + insets.right;
             }
         } else {
-            if (mQsb != null) mQsb.setVisibility(View.VISIBLE);
+            if (mQsb != null) {
+                mQsb.setVisibility(mColorOsDockEnabled ? View.GONE : View.VISIBLE);
+            }
             lp.gravity = Gravity.BOTTOM;
             lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
 
@@ -425,6 +486,82 @@ public class Hotseat extends CellLayout implements Insettable {
             return mQsb;
         }
         return super.mapOverItems(op);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        if (mColorOsDockEnabled && !mHasVerticalHotseat) {
+            drawColorOsDockGlass(canvas);
+        }
+        super.dispatchDraw(canvas);
+    }
+
+    private void drawColorOsDockGlass(Canvas canvas) {
+        ShortcutAndWidgetContainer icons = getShortcutsAndWidgets();
+        if (icons == null || icons.getChildCount() == 0) return;
+        float iconsAlpha = icons.getAlpha();
+        if (iconsAlpha <= 0.01f) return;
+
+        float minLeft = Float.MAX_VALUE;
+        float minTop = Float.MAX_VALUE;
+        float maxRight = -Float.MAX_VALUE;
+        float maxBottom = -Float.MAX_VALUE;
+        int visibleCount = 0;
+
+        float containerOffsetX = icons.getLeft() + icons.getTranslationX();
+        float containerOffsetY = icons.getTop() + icons.getTranslationY();
+        for (int i = 0; i < icons.getChildCount(); i++) {
+            View child = icons.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
+            float l = containerOffsetX + child.getLeft() + child.getTranslationX();
+            float t = containerOffsetY + child.getTop() + child.getTranslationY();
+            float r = l + child.getWidth();
+            float b = t + child.getHeight();
+            if (l < minLeft) minLeft = l;
+            if (t < minTop) minTop = t;
+            if (r > maxRight) maxRight = r;
+            if (b > maxBottom) maxBottom = b;
+            visibleCount++;
+        }
+        if (visibleCount == 0) return;
+
+        float density = getResources().getDisplayMetrics().density;
+        float padH = 14f * density;
+        float padV = 6f * density;
+        mColorOsDockRect.set(
+                Math.max(4f * density, minLeft - padH),
+                Math.max(2f * density, minTop - padV),
+                Math.min(getWidth() - 4f * density, maxRight + padH),
+                Math.min(getHeight() - 2f * density, maxBottom + padV));
+        if (mColorOsDockRect.width() <= 0 || mColorOsDockRect.height() <= 0) return;
+
+        float radius = Math.min(mColorOsDockRect.height() / 2f, 32f * density);
+        boolean blurSupported = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled();
+        ViewRootImpl viewRoot = getViewRootImpl();
+        if (blurSupported && viewRoot != null) {
+            if (mColorOsDockBlur == null) {
+                mColorOsDockBlur = viewRoot.createBackgroundBlurDrawable();
+            }
+            if (mColorOsDockBlur != null) {
+                mColorOsDockBlur.setBlurRadius(Math.round(24f * density));
+                mColorOsDockBlur.setCornerRadius(radius);
+                mColorOsDockBlur.setColor(Color.argb(Math.round(46 * iconsAlpha), 255, 255, 255));
+                mColorOsDockBlur.setBounds(
+                        Math.round(mColorOsDockRect.left),
+                        Math.round(mColorOsDockRect.top),
+                        Math.round(mColorOsDockRect.right),
+                        Math.round(mColorOsDockRect.bottom));
+                mColorOsDockBlur.draw(canvas);
+            }
+        } else {
+            mColorOsDockFillPaint.setColor(
+                    Color.argb(Math.round(52 * iconsAlpha), 255, 255, 255));
+            canvas.drawRoundRect(mColorOsDockRect, radius, radius, mColorOsDockFillPaint);
+        }
+
+        mColorOsDockRimPaint.setStrokeWidth(Math.max(1f, 1f * density));
+        mColorOsDockRimPaint.setColor(Color.argb(Math.round(76 * iconsAlpha), 255, 255, 255));
+        canvas.drawRoundRect(mColorOsDockRect, radius, radius, mColorOsDockRimPaint);
     }
 
     /** Dumps the Hotseat internal state */
