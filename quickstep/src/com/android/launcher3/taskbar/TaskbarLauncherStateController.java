@@ -399,7 +399,8 @@ public class TaskbarLauncherStateController {
         // Update stashed flags first to ensure goingToUnstashedLauncherState() returns correctly.
         TaskbarStashController stashController = mControllers.taskbarStashController;
         stashController.updateStateForFlag(FLAG_IN_STASHED_LAUNCHER_STATE,
-                toState.isTaskbarStashed(getDeviceProfile()));
+                !mControllers.taskbarActivityContext.isInDesktopMode()
+                        && toState.isTaskbarStashed(getDeviceProfile()));
         if (DEBUG) {
             Log.d(TAG, "createAnimToLauncher - FLAG_IN_APP: " + false);
         }
@@ -607,7 +608,8 @@ public class TaskbarLauncherStateController {
         // Update taskbar stash flag here since we are skipping the playStateTransitionAnim below
         if (isPersistent) {
             stashController.updateStateForFlag(FLAG_IN_STASHED_LAUNCHER_STATE,
-                    mLauncherState.isTaskbarStashed(getDeviceProfile()));
+                    !mControllers.taskbarActivityContext.isInDesktopMode()
+                            && mLauncherState.isTaskbarStashed(getDeviceProfile()));
         }
 
         AnimatorSet animatorSet = new AnimatorSet();
@@ -899,7 +901,8 @@ public class TaskbarLauncherStateController {
 
     private static boolean shouldShowTaskbar(TaskbarActivityContext activityContext,
             boolean isInLauncher, boolean isInOverview) {
-        if (activityContext.showDesktopTaskbarForFreeformDisplay()) {
+        if (activityContext.showDesktopTaskbarForFreeformDisplay()
+                || activityContext.isInDesktopMode()) {
             return true;
         }
 
@@ -1003,7 +1006,8 @@ public class TaskbarLauncherStateController {
      * This refers to the intended state - a transition to this state might be in progress.
      */
     public boolean isTaskbarAlignedWithHotseat() {
-        if (mControllers.taskbarActivityContext.showDesktopTaskbarForFreeformDisplay()) {
+        if (mControllers.taskbarActivityContext.showDesktopTaskbarForFreeformDisplay()
+                || mControllers.taskbarActivityContext.isInDesktopMode()) {
             return false;
         }
 

@@ -739,7 +739,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
      * single window for taskbar and navbar.
      */
     public boolean isPhoneMode() {
-        if (mIsTaskbarEnabled == 0 && !isBubbleBarOnPhone()) {
+        if (mIsTaskbarEnabled == 0 && !isBubbleBarOnPhone()
+                && !DesktopVisibilityController.INSTANCE.get(this).isInDesktopMode(getDisplayId())
+                && !showDesktopTaskbarForFreeformDisplay()) {
             return true;
         }
         return isDeviceProfileForPhoneMode(mDeviceProfile);
