@@ -127,6 +127,10 @@ public class Hotseat extends CellLayout implements Insettable {
                         mQsb.setVisibility(mColorOsDockEnabled ? View.GONE : View.VISIBLE);
                     }
                     InvariantDeviceProfile.INSTANCE.get(getContext()).reset();
+                    if (mActivity instanceof Launcher launcher) {
+                        launcher.recreate();
+                        return;
+                    }
                     requestLayout();
                     invalidate();
                 }
@@ -526,16 +530,16 @@ public class Hotseat extends CellLayout implements Insettable {
         if (visibleCount == 0) return;
 
         float density = getResources().getDisplayMetrics().density;
-        float padH = 14f * density;
-        float padV = 6f * density;
-        mColorOsDockRect.set(
-                Math.max(4f * density, minLeft - padH),
-                Math.max(2f * density, minTop - padV),
-                Math.min(getWidth() - 4f * density, maxRight + padH),
-                Math.min(getHeight() - 2f * density, maxBottom + padV));
+        float padH = 18f * density;
+        float padV = 9f * density;
+        float rectLeft = Math.max(8f * density, minLeft - padH);
+        float rectRight = Math.min(getWidth() - 8f * density, maxRight + padH);
+        float rectBottom = Math.min(getHeight() - 4f * density, maxBottom + padV);
+        float rectTop = Math.max(2f * density, minTop - padV);
+        mColorOsDockRect.set(rectLeft, rectTop, rectRight, rectBottom);
         if (mColorOsDockRect.width() <= 0 || mColorOsDockRect.height() <= 0) return;
 
-        float radius = Math.min(mColorOsDockRect.height() / 2f, 32f * density);
+        float radius = Math.min(mColorOsDockRect.height() / 2f, 26f * density);
         boolean blurSupported = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled();
         ViewRootImpl viewRoot = getViewRootImpl();
         if (blurSupported && viewRoot != null) {
@@ -543,9 +547,9 @@ public class Hotseat extends CellLayout implements Insettable {
                 mColorOsDockBlur = viewRoot.createBackgroundBlurDrawable();
             }
             if (mColorOsDockBlur != null) {
-                mColorOsDockBlur.setBlurRadius(Math.round(24f * density));
+                mColorOsDockBlur.setBlurRadius(Math.min(36, Math.round(14f * density)));
                 mColorOsDockBlur.setCornerRadius(radius);
-                mColorOsDockBlur.setColor(Color.argb(Math.round(46 * iconsAlpha), 255, 255, 255));
+                mColorOsDockBlur.setColor(Color.argb(Math.round(56 * iconsAlpha), 255, 255, 255));
                 mColorOsDockBlur.setBounds(
                         Math.round(mColorOsDockRect.left),
                         Math.round(mColorOsDockRect.top),
@@ -555,12 +559,12 @@ public class Hotseat extends CellLayout implements Insettable {
             }
         } else {
             mColorOsDockFillPaint.setColor(
-                    Color.argb(Math.round(52 * iconsAlpha), 255, 255, 255));
+                    Color.argb(Math.round(64 * iconsAlpha), 255, 255, 255));
             canvas.drawRoundRect(mColorOsDockRect, radius, radius, mColorOsDockFillPaint);
         }
 
         mColorOsDockRimPaint.setStrokeWidth(Math.max(1f, 1f * density));
-        mColorOsDockRimPaint.setColor(Color.argb(Math.round(76 * iconsAlpha), 255, 255, 255));
+        mColorOsDockRimPaint.setColor(Color.argb(Math.round(88 * iconsAlpha), 255, 255, 255));
         canvas.drawRoundRect(mColorOsDockRect, radius, radius, mColorOsDockRimPaint);
     }
 
