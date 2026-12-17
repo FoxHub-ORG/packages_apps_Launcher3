@@ -914,15 +914,15 @@ public class DeviceProfile {
             int borderSpace = mHotseatProfile.getBorderSpace() > 0
                     ? mHotseatProfile.getBorderSpace()
                     : Math.round(14f * mMetrics.density);
-            borderSpace = Math.min(borderSpace, Math.round(18f * mMetrics.density));
+            borderSpace = Math.min(borderSpace, Math.round(12f * mMetrics.density));
             int shownIcons = Math.max(1, mHotseatProfile.getNumShownIcons());
             int hotseatWidth = iconSizePx * shownIcons
                     + borderSpace * Math.max(0, shownIcons - 1);
             int startSpacing = Math.max(Math.round(16f * mMetrics.density),
                     (mDeviceProperties.getAvailableWidthPx() - hotseatWidth) / 2);
             int bottomPadding = Math.max(getHotseatBarBottomPadding(),
-                    mDeviceProperties.getInsets().bottom + Math.round(14f * mMetrics.density));
-            int topPadding = Math.round(10f * mMetrics.density);
+                    mDeviceProperties.getInsets().bottom + Math.round(12f * mMetrics.density));
+            int topPadding = Math.round(9f * mMetrics.density);
             hotseatBarPadding.set(startSpacing, topPadding, startSpacing, bottomPadding);
         } else if (isTaskbarPresent || mHotseatProfile.isQsbInline()) {
             // Center the QSB vertically with hotseat

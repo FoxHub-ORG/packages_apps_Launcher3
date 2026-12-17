@@ -237,8 +237,8 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         if (visibleCount == 0) return;
 
         float density = getResources().getDisplayMetrics().density;
-        float padH = 18f * density;
-        float padV = 10f * density;
+        float padH = 14f * density;
+        float padV = 9f * density;
         mColorOsDockRect.set(
                 Math.max(8f * density, minLeft - padH),
                 Math.max(0f, minTop - padV),
@@ -246,7 +246,7 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
                 Math.min(getHeight() - 2f * density, maxBottom + padV));
         if (mColorOsDockRect.width() <= 0 || mColorOsDockRect.height() <= 0) return;
 
-        float radius = Math.min(mColorOsDockRect.height() / 2f, 26f * density);
+        float radius = Math.min(mColorOsDockRect.height() / 2f, 22f * density);
         boolean blurSupported = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled();
         ViewRootImpl viewRoot = getViewRootImpl();
         if (blurSupported && viewRoot != null) {
@@ -256,7 +256,7 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
             if (mColorOsDockBlur != null) {
                 mColorOsDockBlur.setBlurRadius(Math.min(36, Math.round(14f * density)));
                 mColorOsDockBlur.setCornerRadius(radius);
-                mColorOsDockBlur.setColor(Color.argb(Math.round(56 * alpha), 255, 255, 255));
+                mColorOsDockBlur.setColor(Color.argb(Math.round(66 * alpha), 255, 255, 255));
                 mColorOsDockBlur.setBounds(
                         Math.round(mColorOsDockRect.left),
                         Math.round(mColorOsDockRect.top),
@@ -265,11 +265,11 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
                 mColorOsDockBlur.draw(canvas);
             }
         } else {
-            mColorOsDockFillPaint.setColor(Color.argb(Math.round(64 * alpha), 255, 255, 255));
+            mColorOsDockFillPaint.setColor(Color.argb(Math.round(74 * alpha), 255, 255, 255));
             canvas.drawRoundRect(mColorOsDockRect, radius, radius, mColorOsDockFillPaint);
         }
         mColorOsDockRimPaint.setStrokeWidth(Math.max(1f, 1f * density));
-        mColorOsDockRimPaint.setColor(Color.argb(Math.round(88 * alpha), 255, 255, 255));
+        mColorOsDockRimPaint.setColor(Color.argb(Math.round(92 * alpha), 255, 255, 255));
         canvas.drawRoundRect(mColorOsDockRect, radius, radius, mColorOsDockRimPaint);
     }
 
