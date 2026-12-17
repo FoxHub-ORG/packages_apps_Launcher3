@@ -921,8 +921,8 @@ public class DeviceProfile {
             int startSpacing = Math.max(Math.round(16f * mMetrics.density),
                     (mDeviceProperties.getAvailableWidthPx() - hotseatWidth) / 2);
             int bottomPadding = Math.max(getHotseatBarBottomPadding(),
-                    mDeviceProperties.getInsets().bottom + Math.round(12f * mMetrics.density));
-            int topPadding = Math.round(9f * mMetrics.density);
+                    mDeviceProperties.getInsets().bottom + Math.round(14f * mMetrics.density));
+            int topPadding = Math.round(14f * mMetrics.density);
             hotseatBarPadding.set(startSpacing, topPadding, startSpacing, bottomPadding);
         } else if (isTaskbarPresent || mHotseatProfile.isQsbInline()) {
             // Center the QSB vertically with hotseat

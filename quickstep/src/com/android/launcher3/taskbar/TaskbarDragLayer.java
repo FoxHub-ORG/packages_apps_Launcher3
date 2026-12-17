@@ -236,11 +236,11 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         if (visibleCount == 0) return;
 
         float density = getResources().getDisplayMetrics().density;
-        float padH = 14f * density;
-        float padV = 9f * density;
+        float padH = 16f * density;
+        float padV = 12f * density;
         mColorOsDockRect.set(
                 Math.max(8f * density, minLeft - padH),
-                Math.max(0f, minTop - padV),
+                Math.max(2f * density, minTop - padV),
                 Math.min(getWidth() - 8f * density, maxRight + padH),
                 Math.min(getHeight() - 2f * density, maxBottom + padV));
         if (mColorOsDockRect.width() <= 0 || mColorOsDockRect.height() <= 0) return;

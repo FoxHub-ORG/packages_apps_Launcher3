@@ -537,7 +537,10 @@ public class Hotseat extends CellLayout implements Insettable {
                 r = childLeft + child.getWidth();
             }
             if (child instanceof BubbleTextView) {
-                t = childTop + child.getPaddingTop();
+                int pt = child.getPaddingTop();
+                t = (pt > 0)
+                        ? (childTop + pt)
+                        : (childTop + Math.max(0f, (child.getHeight() - iconSizePx) / 2f));
                 b = Math.min(childTop + child.getHeight(), t + iconSizePx);
             } else {
                 t = childTop;
@@ -552,12 +555,12 @@ public class Hotseat extends CellLayout implements Insettable {
         if (visibleCount == 0) return;
 
         float density = getResources().getDisplayMetrics().density;
-        float padH = 14f * density;
-        float padV = 9f * density;
+        float padH = 16f * density;
+        float padV = 12f * density;
         float rectLeft = Math.max(8f * density, minLeft - padH);
         float rectRight = Math.min(getWidth() - 8f * density, maxRight + padH);
         float rectBottom = Math.min(getHeight() - 2f * density, maxBottom + padV);
-        float rectTop = Math.max(0f, minTop - padV);
+        float rectTop = Math.max(2f * density, minTop - padV);
         mColorOsDockRect.set(rectLeft, rectTop, rectRight, rectBottom);
         if (mColorOsDockRect.width() <= 0 || mColorOsDockRect.height() <= 0) return;
 
