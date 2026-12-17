@@ -22,7 +22,12 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Trace
 import android.util.AttributeSet
@@ -33,6 +38,7 @@ import android.view.View.OnLayoutChangeListener
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.ImageView
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
 import com.android.launcher3.AppWidgetResizeFrame.Companion.DragHandles.Companion.HANDLE_COUNT
 import com.android.launcher3.DropTarget.DragObject
@@ -44,14 +50,18 @@ import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragLayer
 import com.android.launcher3.dragndrop.DragOptions
+import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.keyboard.ViewGroupFocusHelper
-import com.android.launcher3.logging.InstanceId
 import com.android.launcher3.logging.InstanceIdSequence
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
+import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.popup.PopupContainer.Companion.getOpen
+import com.android.launcher3.util.CellAndSpan
 import com.android.launcher3.util.PendingRequestArgs
+import com.android.launcher3.util.Themes
+import com.android.launcher3.util.Themes
 import com.android.launcher3.views.ArrowTipView
 import com.android.launcher3.views.BaseDragLayer
 import com.android.launcher3.widget.LauncherAppWidgetHostView
@@ -62,6 +72,173 @@ import com.android.launcher3.widget.util.WidgetSizeHandler.Companion.updateSizeR
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+
+private interface ResizeTarget {
+    val view: View
+    val itemInfo: ItemInfo
+    val minSpanX: Int
+    val minSpanY: Int
+    val maxSpanX: Int
+    val maxSpanY: Int
+    val visualScale: Float
+
+    val canResizeFromLeft: Boolean
+        get() = true
+
+    val canResizeFromTop: Boolean
+        get() = true
+
+    fun canResizeTo(cellX: Int, cellY: Int, spanX: Int, spanY: Int): Boolean
+
+    fun onResizeApplied(spanX: Int, spanY: Int, committed: Boolean)
+
+    fun onFrameSetup() {}
+
+    fun onFrameDetached() {}
+
+    fun getResizeAnnouncement(context: Context, spanX: Int, spanY: Int): CharSequence? = null
+}
+
+private class WidgetResizeTarget(
+    val widgetView: LauncherAppWidgetHostView,
+    providerInfo: LauncherAppWidgetProviderInfo,
+    private val launcher: Launcher,
+    private val updateFrameAppearance: () -> Unit,
+) : ResizeTarget {
+    private val logInstanceId = InstanceIdSequence().newInstanceId()
+    private val layoutListener = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        updateFrameAppearance()
+    }
+
+    override val view: View = widgetView
+    override val itemInfo: ItemInfo = widgetView.tag as LauncherAppWidgetInfo
+    override val minSpanX: Int = providerInfo.minSpanX
+    override val minSpanY: Int = providerInfo.minSpanY
+    override val maxSpanX: Int = providerInfo.maxSpanX
+    override val maxSpanY: Int = providerInfo.maxSpanY
+    override val visualScale: Float
+        get() = widgetView.scaleToFit
+
+    override fun canResizeTo(cellX: Int, cellY: Int, spanX: Int, spanY: Int): Boolean =
+        widgetView !is PendingAppWidgetHostView
+
+    override fun onResizeApplied(spanX: Int, spanY: Int, committed: Boolean) {
+        if (!committed) {
+            widgetView.updateSizeRanges(spanX, spanY)
+        }
+    }
+
+    override fun onFrameSetup() {
+        launcher.statsLogManager
+            .logger()
+            .withInstanceId(logInstanceId)
+            .withItemInfo(itemInfo)
+            .log(LauncherEvent.LAUNCHER_WIDGET_RESIZE_STARTED)
+
+        updateFrameAppearance()
+        widgetView.addOnLayoutChangeListener(layoutListener)
+    }
+
+    override fun onFrameDetached() {
+        launcher.statsLogManager
+            .logger()
+            .withInstanceId(logInstanceId)
+            .withItemInfo(itemInfo)
+            .log(LauncherEvent.LAUNCHER_WIDGET_RESIZE_COMPLETED)
+
+        widgetView.removeOnLayoutChangeListener(layoutListener)
+    }
+
+    override fun getResizeAnnouncement(context: Context, spanX: Int, spanY: Int): CharSequence =
+        context.getString(R.string.widget_resized, spanX, spanY)
+}
+
+private class FolderResizeTarget(
+    val folderIcon: FolderIcon,
+    private val workspace: Workspace<*>,
+    allowedSizes: List<Point>,
+) : ResizeTarget {
+    private val folderInfo = folderIcon.tag as FolderInfo
+
+    private val initialCellX: Int
+    private val initialCellY: Int
+    private val initialSpanX: Int
+    private val initialSpanY: Int
+    private val supportedSizes: List<Point>
+
+    init {
+        val lp = folderIcon.layoutParams as CellLayoutLayoutParams
+        initialCellX = lp.cellX
+        initialCellY = lp.cellY
+        initialSpanX = lp.cellHSpan
+        initialSpanY = lp.cellVSpan
+        supportedSizes = (allowedSizes + Point(initialSpanX, initialSpanY)).distinct()
+    }
+
+    override val view: View = folderIcon
+    override val itemInfo: ItemInfo = folderInfo
+    override val minSpanX: Int = supportedSizes.minOfOrNull { it.x } ?: 1
+    override val minSpanY: Int = supportedSizes.minOfOrNull { it.y } ?: 1
+    override val maxSpanX: Int = supportedSizes.maxOfOrNull { it.x } ?: 1
+    override val maxSpanY: Int = supportedSizes.maxOfOrNull { it.y } ?: 1
+    override val visualScale: Float = 1f
+    override val canResizeFromLeft: Boolean = false
+    override val canResizeFromTop: Boolean = false
+
+    override fun canResizeTo(cellX: Int, cellY: Int, spanX: Int, spanY: Int): Boolean {
+        if (cellX != initialCellX || cellY != initialCellY) {
+            return false
+        }
+
+        if (spanX <= 0 || spanY <= 0) {
+            return false
+        }
+
+        val isInitialGeometry = spanX == initialSpanX && spanY == initialSpanY
+
+        return isInitialGeometry ||
+            workspace.canResizeFolderTo(folderIcon, cellX, cellY, spanX, spanY)
+    }
+
+    override fun onResizeApplied(spanX: Int, spanY: Int, committed: Boolean) {
+        val cellLayout = workspace.getParentCellLayoutForView(folderIcon) ?: return
+        val lp = folderIcon.layoutParams as? CellLayoutLayoutParams ?: return
+        lp.cellHSpan = spanX
+        lp.cellVSpan = spanY
+        val folderInfo = folderIcon.mInfo
+        if (folderInfo != null) {
+            folderInfo.spanX = spanX
+            folderInfo.spanY = spanY
+        }
+        cellLayout.shortcutsAndWidgets.setupLp(folderIcon)
+        folderIcon.measure(
+            View.MeasureSpec.makeMeasureSpec(lp.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(lp.height, View.MeasureSpec.EXACTLY),
+        )
+        folderIcon.layout(
+            folderIcon.left,
+            folderIcon.top,
+            folderIcon.left + lp.width,
+            folderIcon.top + lp.height,
+        )
+        folderIcon.previewItemManager.recomputePreviewDrawingParams()
+        folderIcon.layoutFolderName()
+        folderIcon.invalidate()
+
+        if (committed) {
+            if (folderInfo != null) {
+                folderInfo.minSpanX = spanX
+                folderInfo.minSpanY = spanY
+                workspace.mLauncher.modelWriter.updateItemInDatabase(folderInfo)
+            }
+            workspace.resizeFolder(
+                folderIcon,
+                CellAndSpan(lp.cellX, lp.cellY, spanX, spanY),
+                intArrayOf(0, 0),
+            )
+        }
+    }
+}
 
 /** Base class for the resize frame displayed around a widget. */
 abstract class AppWidgetResizeFrameBase(
@@ -108,7 +285,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private var systemGestureExclusionRectsHolder: List<Rect>
 
     private lateinit var dragHandles: DragHandles
-    private lateinit var widgetView: LauncherAppWidgetHostView
+    private lateinit var resizeTarget: ResizeTarget
     private lateinit var cellLayout: CellLayout
     private lateinit var dragLayer: DragLayer
 
@@ -117,6 +294,16 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     private val backgroundPadding: Int
     private val touchTargetWidth: Int
+
+    private val folderResizeOutlinePath = Path()
+    private val folderResizeOutlineBounds = RectF()
+    private val folderResizeOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val folderResizeHandlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private val folderResizeHandleTouchRect = Rect()
+    private val folderResizeHandleTouchRadius: Float
+    private val folderResizeHandlePath = Path()
+    private val folderResizeHandleLength: Float
 
     private val directionVector = IntArray(2)
     private val lastDirectionVector = IntArray(2)
@@ -129,8 +316,6 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     private val deltaYRange = IntRange()
     private val baselineYRange = IntRange()
-
-    private val logInstanceId: InstanceId = InstanceIdSequence().newInstanceId()
 
     private val dragLayerRelativeCoordinateHelper: ViewGroupFocusHelper
 
@@ -152,10 +337,6 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     private var runningHInc = 0
     private var runningVInc = 0
-    private var minHSpan = 0
-    private var minVSpan = 0
-    private var maxHSpan = 0
-    private var maxVSpan = 0
     private var deltaX = 0
     private var deltaY = 0
     private var deltaXAddOn = 0
@@ -163,8 +344,6 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     private var topTouchRegionAdjustment = 0
     private var bottomTouchRegionAdjustment = 0
-
-    private val widgetViewLayoutListener: OnLayoutChangeListener
 
     private var xDown = 0
     private var yDown = 0
@@ -175,6 +354,34 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
         backgroundPadding = resources.getDimensionPixelSize(R.dimen.resize_frame_background_padding)
         touchTargetWidth = 2 * backgroundPadding
+
+        folderResizeHandleTouchRadius =
+            resources.getDimension(R.dimen.folder_resize_handle_touch_size) / 2f
+
+        folderResizeHandleLength =
+            resources.getDimension(R.dimen.folder_resize_handle_length)
+
+        val isBrightWallpaper = Themes.getAttrBoolean(context, R.attr.isWorkspaceDarkText)
+
+        folderResizeOutlinePaint.apply {
+            style = Paint.Style.STROKE
+            strokeWidth =
+                resources.getDimension(R.dimen.folder_resize_outline_stroke_width)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = if (isBrightWallpaper) FOLDER_RESIZE_OUTLINE_BRIGHT_COLOR else FOLDER_RESIZE_OUTLINE_DARK_COLOR
+        }
+
+        folderResizeHandlePaint.apply {
+            style = Paint.Style.STROKE
+            strokeWidth =
+                resources.getDimension(
+                    R.dimen.folder_resize_handle_stroke_width)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = if (isBrightWallpaper) FOLDER_RESIZE_HANDLE_BRIGHT_COLOR else FOLDER_RESIZE_HANDLE_DARK_COLOR
+        }
+
         firstFrameAnimatorHelper = FirstFrameAnimatorHelper(this)
         systemGestureExclusionRectsHolder = List(HANDLE_COUNT) { Rect() }
 
@@ -185,10 +392,6 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 )
                 .toFloat()
         dragLayerRelativeCoordinateHelper = ViewGroupFocusHelper(launcher.dragLayer)
-
-        widgetViewLayoutListener = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            setCornerRadiusFromWidget()
-        }
     }
 
     override fun onFinishInflate() {
@@ -205,18 +408,107 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        dragHandles.all.forEachIndexed { index, view ->
-            systemGestureExclusionRectsHolder[index].set(
-                view.left,
-                view.top,
-                view.right,
-                view.bottom,
+
+        val folderTarget =
+            if (::resizeTarget.isInitialized) {
+                resizeTarget as? FolderResizeTarget
+            } else {
+                null
+            }
+
+        if (folderTarget != null) {
+            updateFolderResizeGeometry(folderTarget.folderIcon)
+            systemGestureExclusionRectsHolder.forEach { it.setEmpty() }
+            systemGestureExclusionRectsHolder[0].set(
+                folderResizeHandleTouchRect
             )
+        } else {
+            dragHandles.all.forEachIndexed { index, view ->
+                systemGestureExclusionRectsHolder[index].set(
+                    view.left,
+                    view.top,
+                    view.right,
+                    view.bottom,
+                )
+            }
         }
-        systemGestureExclusionRects = systemGestureExclusionRectsHolder
+
+        systemGestureExclusionRects =
+            systemGestureExclusionRectsHolder
     }
 
-    private fun setCornerRadiusFromWidget() {
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+
+        if (!::resizeTarget.isInitialized) return
+        val folderTarget =
+            resizeTarget as? FolderResizeTarget ?: return
+
+        updateFolderResizeGeometry(folderTarget.folderIcon)
+        val offset = backgroundPadding.toFloat()
+
+        canvas.save()
+        canvas.translate(offset, offset)
+
+        canvas.drawPath(
+            folderResizeOutlinePath,
+            folderResizeOutlinePaint,
+        )
+        canvas.drawPath(
+            folderResizeHandlePath,
+            folderResizeHandlePaint,
+        )
+
+        canvas.restore()
+
+        if (folderTarget.folderIcon.isPreviewBackgroundAnimating) {
+            postInvalidateOnAnimation()
+        }
+    }
+
+    private fun updateFolderResizeGeometry(folderIcon: FolderIcon) {
+        val isBrightWallpaper = Themes.getAttrBoolean(context, R.attr.isWorkspaceDarkText)
+        folderResizeOutlinePaint.color =
+            if (isBrightWallpaper) FOLDER_RESIZE_OUTLINE_BRIGHT_COLOR else FOLDER_RESIZE_OUTLINE_DARK_COLOR
+        folderResizeHandlePaint.color =
+            if (isBrightWallpaper) FOLDER_RESIZE_HANDLE_BRIGHT_COLOR else FOLDER_RESIZE_HANDLE_DARK_COLOR
+
+        val bgBounds = TempRect
+        folderIcon.getFolderBackgroundBounds(bgBounds)
+
+        val dp = launcher.deviceProfile
+        val density = dp.workspaceProfile.iconSizePx / 60f
+        val gap = Math.round(6f * density)
+        val bottomPadding = Math.round(4f * density)
+
+        val hasLabel = folderIcon.shouldShowFolderName() && folderIcon.folderLabelHeight > 0
+        val bottom = if (hasLabel) {
+            val labelBottom = bgBounds.bottom + gap + folderIcon.folderLabelHeight + bottomPadding
+            labelBottom.toFloat().coerceAtMost(folderIcon.height.toFloat())
+        } else {
+            bgBounds.bottom.toFloat()
+        }
+
+        folderResizeOutlineBounds.set(
+            bgBounds.left.toFloat(),
+            bgBounds.top.toFloat(),
+            bgBounds.right.toFloat(),
+            bottom,
+        )
+
+        folderResizeOutlinePath.reset()
+        val cornerRadius = folderIcon.previewBackgroundCornerRadius
+        folderResizeOutlinePath.addRoundRect(
+            folderResizeOutlineBounds,
+            cornerRadius,
+            cornerRadius,
+            Path.Direction.CW,
+        )
+
+        updateFolderResizeHandlePath(cornerRadius)
+    }
+
+    private fun setCornerRadiusFromWidget(widgetView: LauncherAppWidgetHostView) {
         if (widgetView.hasEnforcedCornerRadius()) {
             val resizeFrame = findViewById<ImageView>(R.id.widget_resize_frame)
             resizeFrame.drawable.let { drawable ->
@@ -229,7 +521,31 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     /** Retrieves the view where accessibility actions happen. */
-    override fun getViewForAccessibility(): View = widgetView
+    override fun getViewForAccessibility(): View = resizeTarget.view
+
+    private fun setupForTarget(target: ResizeTarget, cellLayout: CellLayout, dragLayer: DragLayer) {
+        this.resizeTarget = target
+        this.cellLayout = cellLayout
+        this.dragLayer = dragLayer
+
+        val itemInfo = target.itemInfo
+        val presenterPos = launcher.cellPosMapper.mapModelToPresenter(itemInfo)
+
+        (target.view.layoutParams as CellLayoutLayoutParams).apply {
+            cellX = presenterPos.cellX
+            tmpCellX = presenterPos.cellX
+            cellY = presenterPos.cellY
+            tmpCellY = presenterPos.cellY
+            cellHSpan = itemInfo.spanX
+            cellVSpan = itemInfo.spanY
+            isLockedToGrid = true
+        }
+
+        cellLayout.markCellsAsUnoccupiedForView(target.view)
+
+        setOnKeyListener(this)
+        target.onFrameSetup()
+    }
 
     /** Initializes a resize frame that can be shown around the provided [widgetView]. */
     private fun setupForWidget(
@@ -237,19 +553,6 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         cellLayout: CellLayout,
         dragLayer: DragLayer,
     ) {
-        fun initializeWidgetViewLayoutParams(widgetInfo: ItemInfo) {
-            val presenterPos = launcher.cellPosMapper.mapModelToPresenter(widgetInfo)
-            (this.widgetView.layoutParams as CellLayoutLayoutParams).apply {
-                cellX = presenterPos.cellX
-                tmpCellX = presenterPos.cellX
-                cellY = presenterPos.cellY
-                tmpCellY = presenterPos.cellY
-                cellHSpan = widgetInfo.spanX
-                cellVSpan = widgetInfo.spanY
-                isLockedToGrid = true
-            }
-        }
-
         @Deprecated("Will be removed as part of homeScreenEditImprovements flag")
         fun initializeReconfigureButton() {
             reconfigureButton =
@@ -258,14 +561,14 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                     setOnClickListener {
                         launcher.setWaitingForResult(
                             PendingRequestArgs.forWidgetInfo(
-                                this@AppWidgetResizeFrame.widgetView.appWidgetId,
+                                widgetView.appWidgetId,
                                 /* widgetHandler= */ null, // since reconfiguring existing widget.
-                                this@AppWidgetResizeFrame.widgetView.tag as ItemInfo,
+                                widgetView.tag as ItemInfo,
                             )
                         )
                         launcher.appWidgetHolder?.startConfigActivity(
                             launcher,
-                            this@AppWidgetResizeFrame.widgetView.appWidgetId,
+                            widgetView.appWidgetId,
                             ActivityCodes.REQUEST_RECONFIGURE_APPWIDGET,
                         )
                     }
@@ -280,39 +583,74 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             }
         }
 
-        this.cellLayout = cellLayout
-        this.widgetView = widgetView
         val info = widgetView.appWidgetInfo as LauncherAppWidgetProviderInfo
-        this.dragLayer = dragLayer
-
-        minHSpan = info.minSpanX
-        minVSpan = info.minSpanY
-        maxHSpan = info.maxSpanX
-        maxVSpan = info.maxSpanY
-
-        val widgetInfoOnView = this.widgetView.tag as LauncherAppWidgetInfo
-        val idp = getIDP(cellLayout.context)
+        val target =
+            WidgetResizeTarget(
+                widgetView = widgetView,
+                providerInfo = info,
+                launcher = launcher,
+                updateFrameAppearance = { setCornerRadiusFromWidget(widgetView) },
+            )
 
         if (!Flags.homeScreenEditImprovements() && info.isReconfigurable) {
             initializeReconfigureButton()
         }
 
-        initializeWidgetViewLayoutParams(widgetInfoOnView)
+        setupForTarget(target, cellLayout, dragLayer)
+    }
 
-        // When we create the resize frame, we first mark all cells as unoccupied. The appropriate
-        // cells (same if not resized, or different) will be marked as occupied when the resize
-        // frame is dismissed.
-        this.cellLayout.markCellsAsUnoccupiedForView(this.widgetView)
+    private fun setupForFolder(
+        folderIcon: FolderIcon,
+        cellLayout: CellLayout,
+        dragLayer: DragLayer,
+    ) {
+        folderIcon.resetScale()
+        val workspace = launcher.workspace
+        val target =
+            FolderResizeTarget(
+                folderIcon = folderIcon,
+                workspace = workspace,
+                allowedSizes = workspace.getAllowedFolderSizes(folderIcon),
+            )
 
-        launcher.statsLogManager
-            .logger()
-            .withInstanceId(logInstanceId)
-            .withItemInfo(widgetInfoOnView)
-            .log(LauncherEvent.LAUNCHER_WIDGET_RESIZE_STARTED)
+        setupForTarget(target, cellLayout, dragLayer)
+        findViewById<View>(R.id.widget_resize_frame).visibility =
+            View.INVISIBLE
+        dragHandles.all.forEach { it.visibility = View.INVISIBLE }
 
-        setOnKeyListener(this)
-        setCornerRadiusFromWidget()
-        this.widgetView.addOnLayoutChangeListener(widgetViewLayoutListener)
+        alpha = VISIBLE_ALPHA
+    }
+
+    private fun updateActiveResizeBorders(x: Int, y: Int) {
+        val folderTarget = resizeTarget as? FolderResizeTarget
+        if (folderTarget != null) {
+            updateFolderResizeGeometry(folderTarget.folderIcon)
+
+            val handleActive = folderResizeHandleTouchRect.contains(x, y)
+            val rightBorderActive = x > folderResizeOutlineBounds.right + backgroundPadding - touchTargetWidth
+                    && y >= folderResizeOutlineBounds.top + backgroundPadding
+                    && y <= folderResizeOutlineBounds.bottom + backgroundPadding
+            val bottomBorderActive = y > folderResizeOutlineBounds.bottom + backgroundPadding - touchTargetWidth
+                    && x >= folderResizeOutlineBounds.left + backgroundPadding
+                    && x <= folderResizeOutlineBounds.right + backgroundPadding
+
+            isLeftBorderActive = false
+            isRightBorderActive = handleActive || rightBorderActive
+            isTopBorderActive = false
+            isBottomBorderActive = handleActive || bottomBorderActive
+            return
+        }
+
+        isLeftBorderActive =
+            resizeTarget.canResizeFromLeft &&
+                x < touchTargetWidth
+        isRightBorderActive =
+            x > width - touchTargetWidth
+        isTopBorderActive =
+            resizeTarget.canResizeFromTop &&
+                y < touchTargetWidth + topTouchRegionAdjustment
+        isBottomBorderActive =
+            y > height - touchTargetWidth + bottomTouchRegionAdjustment
     }
 
     /**
@@ -320,17 +658,14 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
      * Additionally, evaluates & saves the resize bounds / ranges necessary for the active resize.
      */
     private fun beginResizeIfPointInRegion(x: Int, y: Int): Boolean {
-        isLeftBorderActive = (x < touchTargetWidth)
-        isRightBorderActive = (x > width - touchTargetWidth)
-        isTopBorderActive =
-            (y < touchTargetWidth + topTouchRegionAdjustment)
-        isBottomBorderActive =
-            (y > height - touchTargetWidth + bottomTouchRegionAdjustment)
+        updateActiveResizeBorders(x, y)
 
         val anyBordersActive =
             isLeftBorderActive || isRightBorderActive || isTopBorderActive || isBottomBorderActive
 
         if (anyBordersActive) {
+            val folderTarget = resizeTarget as? FolderResizeTarget
+            folderTarget?.folderIcon?.setIsResizing(true)
             dragHandles.left.alpha = if (isLeftBorderActive) VISIBLE_ALPHA else DIMMED_ALPHA
             dragHandles.right.alpha = if (isRightBorderActive) VISIBLE_ALPHA else DIMMED_ALPHA
             dragHandles.top.alpha = if (isTopBorderActive) VISIBLE_ALPHA else DIMMED_ALPHA
@@ -387,7 +722,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         lp.y = tempRange1.start
         lp.height = tempRange1.size()
 
-        resizeWidgetIfNeeded(onDismiss = false)
+        resizeTargetIfNeeded(onDismiss = false)
 
         // Handle invalid resize across CellLayouts in the two panel UI.
         if (cellLayout.parent is Workspace<*>) {
@@ -441,9 +776,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         )
     }
 
-    /** Based on the current deltas, we determine if and how to resize the widget. */
-    private fun resizeWidgetIfNeeded(onDismiss: Boolean) {
-        val wlp: ViewGroup.LayoutParams? = widgetView.layoutParams
+    private fun resizeTargetIfNeeded(onDismiss: Boolean) {
+        val targetView = resizeTarget.view
+        val wlp: ViewGroup.LayoutParams? = targetView.layoutParams
         if (wlp == null || wlp !is CellLayoutLayoutParams) return
 
         val dp = launcher.deviceProfile
@@ -460,53 +795,62 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         directionVector[DIRECTION_HORIZONTAL_INDEX] = DIRECTION_NONE
         directionVector[DIRECTION_VERTICAL_INDEX] = DIRECTION_NONE
 
-        var spanX = wlp.cellHSpan
-        var spanY = wlp.cellVSpan
-        var cellX = if (wlp.useTmpCoords) wlp.tmpCellX else wlp.cellX
-        var cellY = if (wlp.useTmpCoords) wlp.tmpCellY else wlp.cellY
+        val oldSpanX = wlp.cellHSpan
+        val oldSpanY = wlp.cellVSpan
 
-        // For each border, we bound the resizing based on the minimum width, and the maximum
-        // expandability.
-        tempRange1.set(cellX, spanX + cellX)
-        val hSpanDelta =
-            tempRange1.applyDeltaAndBound(
-                moveStart = isLeftBorderActive,
-                moveEnd = isRightBorderActive,
-                delta = hSpanInc,
-                minSize = minHSpan,
-                maxSize = maxHSpan,
-                maxEnd = cellLayout.countX,
-                outputRange = tempRange2,
-            )
-        cellX = tempRange2.start
-        spanX = tempRange2.size()
-        if (hSpanDelta != 0) {
-            directionVector[DIRECTION_HORIZONTAL_INDEX] =
-                if (isLeftBorderActive) DIRECTION_LEFT else DIRECTION_RIGHT
+        val startCellX = if (wlp.useTmpCoords) wlp.tmpCellX else wlp.cellX
+        val startCellY = if (wlp.useTmpCoords) wlp.tmpCellY else wlp.cellY
+
+        tempRange1.set(startCellX, oldSpanX + startCellX)
+        tempRange1.applyDeltaAndBound(
+            moveStart = isLeftBorderActive,
+            moveEnd = isRightBorderActive,
+            delta = hSpanInc,
+            minSize = resizeTarget.minSpanX,
+            maxSize = resizeTarget.maxSpanX,
+            maxEnd = cellLayout.countX,
+            outputRange = tempRange2,
+        )
+        val boundedCellX = tempRange2.start
+        val boundedSpanX = tempRange2.size()
+
+        tempRange1.set(startCellY, oldSpanY + startCellY)
+        tempRange1.applyDeltaAndBound(
+            moveStart = isTopBorderActive,
+            moveEnd = isBottomBorderActive,
+            delta = vSpanInc,
+            minSize = resizeTarget.minSpanY,
+            maxSize = resizeTarget.maxSpanY,
+            maxEnd = cellLayout.countY,
+            outputRange = tempRange2,
+        )
+        val boundedCellY = tempRange2.start
+        val boundedSpanY = tempRange2.size()
+
+        val spanX = boundedSpanX
+        val spanY = boundedSpanY
+        val cellX = boundedCellX
+        val cellY = boundedCellY
+
+        val actualHDelta = spanX - oldSpanX
+        val actualVDelta = spanY - oldSpanY
+
+        if (!onDismiss && actualHDelta == 0 && actualVDelta == 0) return
+
+        if (resizeTarget is FolderResizeTarget) {
+            directionVector[DIRECTION_HORIZONTAL_INDEX] = DIRECTION_RIGHT
+            directionVector[DIRECTION_VERTICAL_INDEX] = DIRECTION_BOTTOM
+        } else {
+            if (actualHDelta != 0) {
+                directionVector[DIRECTION_HORIZONTAL_INDEX] =
+                    if (actualHDelta < 0) DIRECTION_LEFT else DIRECTION_RIGHT
+            }
+            if (actualVDelta != 0) {
+                directionVector[DIRECTION_VERTICAL_INDEX] =
+                    if (actualVDelta < 0) DIRECTION_TOP else DIRECTION_BOTTOM
+            }
         }
 
-        tempRange1.set(cellY, spanY + cellY)
-        val vSpanDelta =
-            tempRange1.applyDeltaAndBound(
-                moveStart = isTopBorderActive,
-                moveEnd = isBottomBorderActive,
-                delta = vSpanInc,
-                minSize = minVSpan,
-                maxSize = maxVSpan,
-                maxEnd = cellLayout.countY,
-                outputRange = tempRange2,
-            )
-        cellY = tempRange2.start
-        spanY = tempRange2.size()
-        if (vSpanDelta != 0) {
-            directionVector[DIRECTION_VERTICAL_INDEX] =
-                if (isTopBorderActive) DIRECTION_TOP else DIRECTION_BOTTOM
-        }
-
-        if (!onDismiss && vSpanDelta == 0 && hSpanDelta == 0) return
-
-        // We always want the final commit to match the feedback, so we make sure to use the
-        // last used direction vector when committing the resize / reorder.
         if (onDismiss) {
             directionVector[DIRECTION_HORIZONTAL_INDEX] =
                 lastDirectionVector[DIRECTION_HORIZONTAL_INDEX]
@@ -519,40 +863,42 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 directionVector[DIRECTION_VERTICAL_INDEX]
         }
 
-        // We don't want to evaluate resize if a widget was pending config activity and was already
-        // occupying a space on the screen. This otherwise will cause reorder algorithm evaluate a
-        // different location for the widget and cause a jump.
+        val targetView = resizeTarget.view
         if (
-            widgetView !is PendingAppWidgetHostView &&
+            resizeTarget.canResizeTo(cellX, cellY, spanX, spanY) &&
                 cellLayout.createAreaForResize(
                     cellX,
                     cellY,
                     spanX,
                     spanY,
-                    /*dragView=*/ widgetView,
+                    /*dragView=*/ targetView,
                     directionVector,
                     /*commit=*/ onDismiss,
                 )
         ) {
             if (wlp.cellHSpan != spanX || wlp.cellVSpan != spanY) {
-                stateAnnouncer?.announce(launcher.getString(R.string.widget_resized, spanX, spanY))
+                resizeTarget.getResizeAnnouncement(launcher, spanX, spanY)?.let {
+                    stateAnnouncer?.announce(it)
+                }
+                performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
             }
 
             wlp.tmpCellX = cellX
             wlp.tmpCellY = cellY
             wlp.cellHSpan = spanX
             wlp.cellVSpan = spanY
-            runningVInc += vSpanDelta
-            runningHInc += hSpanDelta
+            runningVInc += actualVDelta
+            runningHInc += actualHDelta
 
-            if (!onDismiss) {
-                widgetView.updateSizeRanges(spanX, spanY)
-            }
+            resizeTarget.onResizeApplied(spanX, spanY, committed = onDismiss)
         }
-        widgetView.requestLayout()
+        targetView.requestLayout()
     }
 
     private fun onTouchUp() {
+        val folderTarget = resizeTarget as? FolderResizeTarget
+        folderTarget?.folderIcon?.setIsResizing(false)
+
         val dp = launcher.deviceProfile
         val xThreshold = cellLayout.cellWidth + dp.workspaceProfile.cellLayoutBorderSpacePx.x
         val yThreshold = cellLayout.cellHeight + dp.workspaceProfile.cellLayoutBorderSpacePx.y
@@ -562,16 +908,16 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         deltaX = 0
         deltaY = 0
 
-        post { snapToWidget(true) }
+        post { snapToTarget(true) }
     }
 
     /**
-     * Returns the rect of this view when the frame is snapped around the widget, with the bounds
+     * Returns the rect of this view when the frame is snapped around the target, with the bounds
      * relative to the [DragLayer].
      */
     private fun getSnappedRectRelativeToDragLayer(out: Rect) {
-        val scale = widgetView.scaleToFit
-        dragLayer.getViewRectRelativeToSelf(widgetView, out)
+        val scale = resizeTarget.visualScale
+        dragLayer.getViewRectRelativeToSelf(resizeTarget.view, out)
 
         val width = 2 * backgroundPadding + Math.round(scale * out.width())
         val height = 2 * backgroundPadding + Math.round(scale * out.height())
@@ -584,7 +930,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         out.bottom = out.top + height
     }
 
-    private fun snapToWidget(animate: Boolean) {
+    private fun snapToTarget(animate: Boolean) {
         getSnappedRectRelativeToDragLayer(TempRect)
         val newWidth = TempRect.width()
         val newHeight = TempRect.height()
@@ -677,10 +1023,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     override fun onKey(v: View, keyCode: Int, event: KeyEvent): Boolean {
-        // Clear the frame and give focus to the widget host view when a directional key is pressed.
         if (shouldCloseResizeFrame(keyCode)) {
             close(/* animate= */ false)
-            widgetView.requestFocus()
+            resizeTarget.view.requestFocus()
             return true
         }
         return false
@@ -725,6 +1070,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
             MotionEvent.ACTION_CANCEL,
             MotionEvent.ACTION_UP -> {
+                val folderTarget = resizeTarget as? FolderResizeTarget
+                folderTarget?.folderIcon?.setIsResizing(false)
                 visualizeResizeForDelta(deltaX = x - xDown, deltaY = y - yDown)
                 onTouchUp()
                 xDown = 0
@@ -735,7 +1082,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     override fun onControllerInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.action == MotionEvent.ACTION_DOWN && handleTouchDown(ev)) {
+        if (ev.action != MotionEvent.ACTION_DOWN) return false
+
+        if (handleTouchDown(ev)) {
             return true
         }
         // Keep the resize frame open but let a click on the reconfigure button fall through to the
@@ -744,7 +1093,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             return false
         }
 
-        if (Flags.homeScreenEditImprovements()) {
+        if (Flags.homeScreenEditImprovements() || resizeTarget is FolderResizeTarget) {
             if (shouldIgnoreTouch()) {
                 return false
             }
@@ -770,19 +1119,15 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             // to asynchronously call `close()` again (which happens with `AbstractFloatingView`s
             // that get removed without being closed).
             mIsOpen = false
+            val folderTarget = resizeTarget as? FolderResizeTarget
+            folderTarget?.folderIcon?.setIsResizing(false)
             dragLayer.removeView(this)
-            widgetView.removeOnLayoutChangeListener(widgetViewLayoutListener)
             launcher.dragController.removeDragSessionListener(this)
 
             // We are done with resizing the widget. Save the widget size & position to
             // LauncherModel
-            resizeWidgetIfNeeded(true)
-
-            launcher.statsLogManager
-                .logger()
-                .withInstanceId(logInstanceId)
-                .withItemInfo(widgetView.tag as ItemInfo)
-                .log(LauncherEvent.LAUNCHER_WIDGET_RESIZE_COMPLETED)
+            resizeTargetIfNeeded(true)
+            resizeTarget.onFrameDetached()
         } finally {
             Trace.endSection()
         }
@@ -961,6 +1306,11 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     companion object {
+        private const val FOLDER_RESIZE_OUTLINE_BRIGHT_COLOR = 0x33000000.toInt()
+        private const val FOLDER_RESIZE_OUTLINE_DARK_COLOR = 0x99FFFFFF.toInt()
+        private const val FOLDER_RESIZE_HANDLE_BRIGHT_COLOR = 0xFF808080.toInt()
+        private const val FOLDER_RESIZE_HANDLE_DARK_COLOR = 0xFFFFFFFF.toInt()
+
         private const val SNAP_DURATION_MS = 150
 
         private const val DIMMED_ALPHA = 0f
@@ -970,6 +1320,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         private const val SPRING_LOADED_PROGRESS_MAX = 1f
 
         private const val RESIZE_THRESHOLD = 0.66f
+        private const val CORNER_MIDPOINT_INSET_FACTOR = 0.29289323f
 
         // Reusable static objects pre-initialized for temporary usage.
         private val TempRect = Rect()
@@ -1035,10 +1386,37 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
                 dragLayer.addView(frame)
                 frame.mIsOpen = true
-                frame.post { frame.snapToWidget(false) }
+                frame.post { frame.snapToTarget(false) }
             } finally {
                 Trace.endSection()
             }
+        }
+
+        @JvmStatic
+        fun showForFolder(folderIcon: FolderIcon?, cellLayout: CellLayout) {
+            if (folderIcon == null || folderIcon.parent == null) return
+
+            val activityContext = cellLayout.mActivity
+            val dragLayer = activityContext.dragLayer as DragLayer
+
+            closeAllOpenViewsExcept(activityContext, TYPE_ACTION_POPUP)
+
+            val frame =
+                activityContext.layoutInflater.inflate(
+                    R.layout.app_widget_resize_frame,
+                    dragLayer,
+                    false,
+                ) as AppWidgetResizeFrame
+
+            frame.apply {
+                setupForFolder(folderIcon, cellLayout, dragLayer)
+                tag = folderIcon.tag
+                (layoutParams as BaseDragLayer.LayoutParams).customPosition = true
+            }
+
+            dragLayer.addView(frame)
+            frame.mIsOpen = true
+            frame.post { frame.snapToTarget(false) }
         }
 
         private fun getSpanIncrement(deltaFrac: Float): Int {

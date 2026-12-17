@@ -41,6 +41,7 @@ import com.android.launcher3.data.wallpaper.service.WallpaperService
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
 import com.android.launcher3.folder.Folder
+import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.IGNORE
 import com.android.launcher3.model.data.ItemInfo
@@ -87,6 +88,13 @@ open class PopupContainer<T : ActivityContext>(
     private val animationProxyView by lazy { View(context).apply { visibility = INVISIBLE } }
 
     private var fixedDragLayerPos: Rect? = null
+
+    override fun shouldAddArrow(): Boolean {
+        if (originalView is FolderIcon) {
+            return false
+        }
+        return super.shouldAddArrow()
+    }
 
     /** Handles a deep shortcut click event. */
     private fun onDeepShortcutClick(item: WorkspaceItemInfo, iconBounds: Rect) {

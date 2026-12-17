@@ -49,6 +49,10 @@ public class LauncherDelegate {
         return mLauncher.isDraggingEnabled();
     }
 
+    boolean autoShrinkFolder(FolderIcon folderIcon) {
+        return mLauncher.getWorkspace().autoShrinkFolder(folderIcon);
+    }
+
     void beginDragShared(View child, DragSource source, DragOptions options) {
         mLauncher.getWorkspace().beginDragShared(child, source, options);
     }
@@ -92,6 +96,11 @@ public class LauncherDelegate {
                         // We add the child after removing the folder to prevent both from existing
                         // at the same time in the CellLayout.  We need to add the new item with
                         // addInScreenFromBind() to ensure that hotseat items are placed correctly.
+                        CellLayout cellLayout = mLauncher.getCellLayout(info.container,
+                                mLauncher.getCellPosMapper().mapModelToPresenter(info).screenId);
+                        if (cellLayout != null && cellLayout.getShortcutsAndWidgets() != null) {
+                            cellLayout.getShortcutsAndWidgets().measureChild(newIcon);
+                        }
                         mLauncher.getWorkspace().addInScreenFromBind(newIcon, info);
 
                         // Focus the newly created child

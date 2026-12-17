@@ -114,6 +114,7 @@ import com.android.launcher3.dragndrop.SystemDragItemInfo;
 import com.android.launcher3.dragndrop.SystemDragParams;
 import com.android.launcher3.folder.Folder;
 import com.android.launcher3.folder.FolderIcon;
+import com.android.launcher3.folder.FolderPreviewLayout;
 import com.android.launcher3.folder.PreviewBackground;
 import com.android.launcher3.graphics.DragPreviewProvider;
 import com.android.launcher3.homescreenfiles.HomeScreenFile;
@@ -143,6 +144,7 @@ import com.android.launcher3.statemanager.StateManager.StateListener;
 import com.android.launcher3.states.StateAnimationConfig;
 import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.touch.WorkspaceTouchListener;
+import com.android.launcher3.util.CellAndSpan;
 import com.android.launcher3.util.EdgeEffectCompat;
 import com.android.launcher3.util.Executors;
 import com.android.launcher3.util.IntArray;
@@ -1944,7 +1946,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 if (btv.isDisplaySearchResult()) {
                     dragOptions.preDragEndScale = (float) mAllAppsIconSize / btv.getIconSize();
                 }
-            } else if (((Flags.homeScreenEditImprovements() && child instanceof Poppable)
+            } else if ((((Flags.homeScreenEditImprovements() || child instanceof FolderIcon)
+                    && child instanceof Poppable)
                     || HomeScreenFilesUtilsKt.isFileSystemItem(item))
                     && !dragOptions.isAccessibleDrag && !dragOptions.isMouseDrag) {
                 Popup popup = mLauncher.getPopupControllerForHomeScreenItems()
@@ -2167,10 +2170,31 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return (aboveShortcut && willBecomeShortcut);
     }
 
-    boolean willAddToExistingUserFolder(ItemInfo dragInfo, CellLayout target, int[] targetCell,
-                                        float distance) {
-        if (distance > target.getFolderCreationRadius(targetCell)) return false;
+    private boolean isWithinFolderDropArea(
+            FolderIcon folderIcon, CellLayout target, int[] targetCell, float distance) {
+        if (!folderIcon.isMultiSpanFolder()) {
+            return distance <= target.getFolderCreationRadius(targetCell);
+        }
+
+        mTempFXY[0] = mDragViewVisualCenter[0];
+        mTempFXY[1] = mDragViewVisualCenter[1];
+        Utilities.mapCoordInSelfToDescendant(folderIcon, target, mTempFXY);
+
+        return folderIcon.isPointInBackground(mTempFXY[0], mTempFXY[1]);
+    }
+
+    boolean willAddToExistingUserFolder(
+            ItemInfo dragInfo, CellLayout target, int[] targetCell, float distance) {
         View dropOverView = target.getChildAt(targetCell[0], targetCell[1]);
+
+        if (dropOverView instanceof FolderIcon folderIcon) {
+            if (!isWithinFolderDropArea(folderIcon, target, targetCell, distance)) {
+                return false;
+            }
+        } else if (distance > target.getFolderCreationRadius(targetCell)) {
+            return false;
+        }
+
         return willAddToExistingUserFolder(dragInfo, dropOverView);
     }
 
@@ -2273,13 +2297,30 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     boolean addToExistingFolderIfNecessary(View newView, CellLayout target, int[] targetCell,
             float distance, DragObject d, boolean external) {
+        View dropOverView = target.getChildAt(targetCell[0], targetCell[1]);
+        if (dropOverView instanceof FolderIcon folderIcon) {
+            if (!isWithinFolderDropArea(folderIcon, target, targetCell, distance)) {
+                return false;
+            }
+            return addToKnownFolderIfNecessary(folderIcon, d, external);
+        }
+
         if (distance > target.getFolderCreationRadius(targetCell)) return false;
 
-        View dropOverView = target.getChildAt(targetCell[0], targetCell[1]);
         if (!mAddToExistingFolderOnDrop) return false;
         mAddToExistingFolderOnDrop = false;
 
         return addToExistingFolder(dropOverView, d, external);
+    }
+
+    boolean addToKnownFolderIfNecessary(
+            FolderIcon folderIcon,
+            DragObject d,
+            boolean external) {
+        if (!mAddToExistingFolderOnDrop) return false;
+        mAddToExistingFolderOnDrop = false;
+
+        return addToExistingFolder(folderIcon, d, external);
     }
 
     boolean addToExistingFolder(View dropOverView, DragObject d, boolean external) {
@@ -3046,12 +3087,22 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private void manageFolderFeedback(float distance, DragObject dragObject) {
+        mDragOverView = mDragTargetLayout.getChildAt(mTargetCell[0], mTargetCell[1]);
+        ItemInfo info = dragObject.dragInfo;
+
         float creationRadius = mDragTargetLayout.getFolderCreationRadius(mTargetCell);
         if (dragObject.dragInfo.spanX > 1 || dragObject.dragInfo.spanY > 1) {
             creationRadius *= 1.5f;
         }
 
-        if (distance > creationRadius) {
+        boolean isWithinFolderCreationArea = distance <= creationRadius;
+        boolean isWithinExistingFolderArea =
+                mDragOverView instanceof FolderIcon folderIcon
+                        ? isWithinFolderDropArea(
+                                folderIcon, mDragTargetLayout, mTargetCell, distance)
+                        : isWithinFolderCreationArea;
+
+        if (!isWithinFolderCreationArea && !isWithinExistingFolderArea) {
             if ((mDragMode == DRAG_MODE_ADD_TO_FOLDER
                     || mDragMode == DRAG_MODE_CREATE_FOLDER)) {
                 setDragMode(DRAG_MODE_NONE);
@@ -3059,16 +3110,22 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             return;
         }
 
-        mDragOverView = mDragTargetLayout.getChildAt(mTargetCell[0], mTargetCell[1]);
-        ItemInfo info = dragObject.dragInfo;
-        boolean userFolderPending = willCreateUserFolder(info, mDragOverView, false);
+        boolean userFolderPending =
+                isWithinFolderCreationArea && willCreateUserFolder(info, mDragOverView, false);
         if (mDragMode == DRAG_MODE_NONE && userFolderPending) {
             if (Flags.msdlFeedback()) {
                 mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_DISCRETE);
             }
             mFolderCreateBg = new PreviewBackground(getContext());
-            mFolderCreateBg.setup(mLauncher, mLauncher, null,
-                    mDragOverView.getMeasuredWidth(), mDragOverView.getPaddingTop());
+            mFolderCreateBg.setup(
+                    mLauncher,
+                    mLauncher,
+                    null,
+                    mDragOverView.getMeasuredWidth(),
+                    mDragOverView.getMeasuredHeight(),
+                    mDragOverView.getPaddingTop(),
+                    1,
+                    1);
 
             // The full preview background should appear behind the icon
             mFolderCreateBg.isClipping = false;
@@ -3091,7 +3148,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             return;
         }
 
-        boolean willAddToFolder = willAddToExistingUserFolder(info, mDragOverView);
+        boolean willAddToFolder =
+                isWithinExistingFolderArea && willAddToExistingUserFolder(info, mDragOverView);
         if (willAddToFolder && mDragMode == DRAG_MODE_NONE) {
             if (mDragOverView instanceof FolderIcon) {
                 mDragOverFolderIcon = ((FolderIcon) mDragOverView);
@@ -3648,6 +3706,290 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
             return false;
         });
+    }
+
+    private static int calculateCenteredResizeStart(
+            int currentCell,
+            int currentSpan,
+            int targetSpan,
+            int rangeStart,
+            int rangeSize) {
+        int centeredStart = currentCell + (currentSpan - targetSpan) / 2;
+        return Utilities.boundToRange(
+                centeredStart,
+                rangeStart,
+                rangeStart + rangeSize - targetSpan);
+    }
+
+    private static int calculateResizeDirection(
+            int currentStart,
+            int currentSpan,
+            int targetStart,
+            int targetSpan) {
+        int startDelta = targetStart - currentStart;
+        int endDelta = targetStart + targetSpan - (currentStart + currentSpan);
+
+        if (startDelta == 0 && endDelta == 0) return 0;
+        return Math.abs(endDelta) >= Math.abs(startDelta) ? 1 : -1;
+    }
+
+    private static boolean isFolderResizeTargetWithinBounds(
+            CellAndSpan target,
+            Rect bounds) {
+        return target.cellX >= bounds.left
+                && target.cellY >= bounds.top
+                && target.cellX + target.spanX <= bounds.right
+                && target.cellY + target.spanY <= bounds.bottom;
+    }
+
+    private static Rect getFolderResizeBounds(
+            CellLayout cellLayout,
+            CellLayoutLayoutParams lp) {
+        int panelStartX = 0;
+        int panelWidth = cellLayout.getCountX();
+
+        if (cellLayout instanceof MultipageCellLayout) {
+            panelWidth /= 2;
+            if (lp.getCellX() >= panelWidth) {
+                panelStartX = panelWidth;
+            }
+        }
+
+        return new Rect(
+            panelStartX,
+            0,
+            panelStartX + panelWidth,
+            cellLayout.getCountY());
+    }
+
+    @Nullable
+    private Point findAutoShrinkFolderSize(FolderIcon folderIcon) {
+        if (folderIcon == null) return null;
+        if (!(folderIcon.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return null;
+        if (!(folderIcon.getTag() instanceof FolderInfo folderInfo)) return null;
+        if (folderInfo.container != CONTAINER_DESKTOP
+                || folderInfo.getContents().size() <= 1) return null;
+
+        CellLayout cellLayout = getParentCellLayoutForView(folderIcon);
+        if (cellLayout == null) return null;
+
+        Rect currentBounds = new Rect();
+        cellLayout.cellToRect(
+                lp.getCellX(),
+                lp.getCellY(),
+                lp.cellHSpan,
+                lp.cellVSpan,
+                currentBounds);
+
+        FolderPreviewLayout.GridUsage usage =
+                folderIcon.calculateWorkspacePreviewGridUsage(
+                        currentBounds.width(),
+                        currentBounds.height(),
+                        lp.cellHSpan,
+                        lp.cellVSpan);
+
+        boolean canShrinkX = lp.cellHSpan > 1 && usage.getHasEmptyColumns();
+        boolean canShrinkY = lp.cellVSpan > 1 && usage.getHasEmptyRows();
+        if (!canShrinkX && !canShrinkY) return null;
+
+        Point bestSize = null;
+        int bestArea = -1;
+        int bestSpanReduction = Integer.MAX_VALUE;
+
+        for (Point candidate : getAllowedFolderSizes(folderIcon)) {
+            boolean grows =
+                    candidate.x > lp.cellHSpan || candidate.y > lp.cellVSpan;
+            boolean shrinksX = candidate.x < lp.cellHSpan;
+            boolean shrinksY = candidate.y < lp.cellVSpan;
+            boolean unchanged = !shrinksX && !shrinksY;
+            boolean shrinksUsedAxis =
+                    (shrinksX && !canShrinkX) || (shrinksY && !canShrinkY);
+
+            if (grows || unchanged || shrinksUsedAxis) continue;
+
+            int area = candidate.x * candidate.y;
+            int spanReduction =
+                    lp.cellHSpan - candidate.x + lp.cellVSpan - candidate.y;
+
+            if (area > bestArea
+                    || (area == bestArea && spanReduction < bestSpanReduction)) {
+                bestSize = candidate;
+                bestArea = area;
+                bestSpanReduction = spanReduction;
+            }
+        }
+        return bestSize;
+    }
+
+    public List<Point> getAllowedFolderSizes(FolderIcon folderIcon) {
+        if (folderIcon == null) return List.of();
+        if (!(folderIcon.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return List.of();
+        if (!(folderIcon.getTag() instanceof FolderInfo folderInfo)) return List.of();
+        if (folderInfo.container != CONTAINER_DESKTOP) return List.of();
+
+        CellLayout cellLayout = getParentCellLayoutForView(folderIcon);
+        if (cellLayout == null) return List.of();
+
+        Rect resizeBounds = getFolderResizeBounds(cellLayout, lp);
+        List<Point> allowedSizes = new ArrayList<>();
+
+        for (int spanY = 1; spanY <= resizeBounds.height(); spanY++) {
+            for (int spanX = 1; spanX <= resizeBounds.width(); spanX++) {
+                allowedSizes.add(new Point(spanX, spanY));
+            }
+        }
+
+        return allowedSizes;
+    }
+
+    public boolean canResizeFolderTo(
+            FolderIcon folderIcon,
+            int cellX,
+            int cellY,
+            int spanX,
+            int spanY) {
+        if (folderIcon == null || spanX <= 0 || spanY <= 0) return false;
+        if (!(folderIcon.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return false;
+        if (!(folderIcon.getTag() instanceof FolderInfo folderInfo)) return false;
+        if (folderInfo.container != CONTAINER_DESKTOP) return false;
+
+        CellLayout cellLayout = getParentCellLayoutForView(folderIcon);
+        if (cellLayout == null) return false;
+
+        CellAndSpan target = new CellAndSpan(cellX, cellY, spanX, spanY);
+        Rect resizeBounds = getFolderResizeBounds(cellLayout, lp);
+        return isFolderResizeTargetWithinBounds(target, resizeBounds);
+    }
+
+    public boolean autoShrinkFolder(FolderIcon folderIcon) {
+        Point targetSize = findAutoShrinkFolderSize(folderIcon);
+        if (targetSize == null) return false;
+        if (!(folderIcon.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return false;
+
+        int targetCellX =
+                Utilities.isRtl(folderIcon.getResources())
+                        ? lp.getCellX() + lp.cellHSpan - targetSize.x
+                        : lp.getCellX();
+        int targetCellY = lp.getCellY();
+
+        CellAndSpan target = new CellAndSpan(
+                targetCellX,
+                targetCellY,
+                targetSize.x,
+                targetSize.y);
+
+        int[] direction = {
+            calculateResizeDirection(
+                    lp.getCellX(),
+                    lp.cellHSpan,
+                    target.cellX,
+                    target.spanX),
+            calculateResizeDirection(
+                    lp.getCellY(),
+                    lp.cellVSpan,
+                    target.cellY,
+                    target.spanY),
+        };
+
+        return resizeFolder(folderIcon, target, direction);
+    }
+
+    public boolean resizeFolderToSize(
+            FolderIcon folderIcon,
+            int targetSpanX,
+            int targetSpanY) {
+        if (folderIcon == null || targetSpanX <= 0 || targetSpanY <= 0) return false;
+        if (!(folderIcon.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return false;
+
+        CellLayout cellLayout = getParentCellLayoutForView(folderIcon);
+        if (cellLayout == null) return false;
+
+        Rect resizeBounds = getFolderResizeBounds(cellLayout, lp);
+
+        if (targetSpanX > resizeBounds.width()
+                || targetSpanY > resizeBounds.height()) return false;
+
+        int targetCellX =
+                calculateCenteredResizeStart(
+                    lp.getCellX(),
+                    lp.cellHSpan,
+                    targetSpanX,
+                    resizeBounds.left,
+                    resizeBounds.width());
+
+        int targetCellY =
+                calculateCenteredResizeStart(
+                    lp.getCellY(),
+                    lp.cellVSpan,
+                    targetSpanY,
+                    resizeBounds.top,
+                    resizeBounds.height());
+
+        int[] direction = {
+                calculateResizeDirection(
+                    lp.getCellX(),
+                    lp.cellHSpan,
+                    targetCellX,
+                    targetSpanX),
+
+                calculateResizeDirection(
+                    lp.getCellY(),
+                    lp.cellVSpan,
+                    targetCellY,
+                    targetSpanY),
+        };
+
+        CellAndSpan target = new CellAndSpan(
+                targetCellX,
+                targetCellY,
+                targetSpanX,
+                targetSpanY);
+
+        return resizeFolder(folderIcon, target, direction);
+    }
+
+    public boolean resizeFolder(FolderIcon folderIcon, CellAndSpan target, int[] direction) {
+        if (folderIcon == null
+                || target == null
+                || direction == null
+                || direction.length != 2) return false;
+
+        if (!canResizeFolderTo(
+                folderIcon,
+                target.cellX,
+                target.cellY,
+                target.spanX,
+                target.spanY)) return false;
+
+        CellLayout cellLayout = getParentCellLayoutForView(folderIcon);
+        if (cellLayout == null) return false;
+        if (!(folderIcon.getTag() instanceof FolderInfo folderInfo)) return false;
+
+        int oldSpanX = folderInfo.spanX;
+        int oldSpanY = folderInfo.spanY;
+        int oldMinSpanX = folderInfo.minSpanX;
+        int oldMinSpanY = folderInfo.minSpanY;
+
+        folderInfo.spanX = target.spanX;
+        folderInfo.spanY = target.spanY;
+        folderInfo.minSpanX = target.spanX;
+        folderInfo.minSpanY = target.spanY;
+
+        boolean resized = false;
+        try {
+            resized = cellLayout.resizeView(folderIcon, target, direction);
+            if (resized) {
+                mLauncher.getModelWriter().updateItemInDatabase(folderInfo);
+            }
+            return resized;
+        } finally {
+            if (!resized) {
+                folderInfo.spanX = oldSpanX;
+                folderInfo.spanY = oldSpanY;
+                folderInfo.minSpanX = oldMinSpanX;
+                folderInfo.minSpanY = oldMinSpanY;
+            }
+        }
     }
 
     public boolean isDropEnabled() {
