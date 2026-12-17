@@ -197,8 +197,7 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         mBackgroundRenderer.setBackgroundHeight(backgroundHeight);
         mBackgroundRenderer.setBackgroundProgress(mTaskbarBackgroundProgress);
         mBackgroundRenderer.draw(canvas);
-        if (mBackgroundRenderer.getPaint().getAlpha() == 0
-                && Utilities.isColorOSDockEnabled(mContainer)) {
+        if (backgroundHeight <= 1f && Utilities.isColorOSDockEnabled(mContainer)) {
             drawColorOsTaskbarDockGlass(canvas);
         }
         super.dispatchDraw(canvas);
