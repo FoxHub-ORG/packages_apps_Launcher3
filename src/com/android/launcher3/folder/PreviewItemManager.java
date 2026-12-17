@@ -705,8 +705,8 @@ public class PreviewItemManager {
             return false;
         }
 
-        int left = Math.round(mIcon.mBackground.basePreviewOffsetX + params.transX);
-        int top = Math.round(mIcon.mBackground.basePreviewOffsetY + params.transY);
+        int left = Math.round(mIcon.mBackground.getPreviewLeft() + params.transX);
+        int top = Math.round(mIcon.mBackground.getPreviewTop() + params.transY);
         int size = Math.round(mIntrinsicIconSize * params.scale);
         outBounds.set(left, top, left + size, top + size);
         return size > 0;

@@ -21,7 +21,7 @@ import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.ICON_OVER
 import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN_PREVIEW;
 import static com.android.launcher3.folder.FolderGridOrganizer.createFolderGridOrganizer;
 import static com.android.launcher3.folder.PreviewItemManager.INITIAL_ITEM_ANIMATION_DURATION;
-import static com.android.launcher3.LauncherPrefsExt.SHOW_DESKTOP_LABELS;
+import static com.android.launcher3.LauncherPrefs.SHOW_DESKTOP_LABELS;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_AUTO_LABELED;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_AUTO_LABELING_SKIPPED_EMPTY_PRIMARY;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_AUTO_LABELING_SKIPPED_EMPTY_SUGGESTIONS;
@@ -271,7 +271,6 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     private void updateTextVisibility() {
         boolean show = shouldShowFolderName();
         mFolderName.setVisibility(show ? VISIBLE : INVISIBLE);
-        mFolderName.setTextVisibility(show);
         if (mFolderName != null && mFolderName.getLayoutParams() instanceof FrameLayout.LayoutParams lp) {
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
             lp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
@@ -1367,7 +1366,6 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         if (usesWorkspacePreviewLayout()) {
             if (shouldShowFolderName()) {
                 mFolderName.setVisibility(VISIBLE);
-                mFolderName.setTextVisibility(true);
                 mPreviewItemManager.recomputePreviewDrawingParams();
                 Rect bgBounds = new Rect();
                 mBackground.getBounds(bgBounds);
@@ -1393,7 +1391,6 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 mFolderName.layout(textLeft, textTop, textLeft + textWidth, textTop + textHeight);
             } else {
                 mFolderName.setVisibility(INVISIBLE);
-                mFolderName.setTextVisibility(false);
             }
         }
     }

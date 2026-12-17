@@ -163,7 +163,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
             int labelHeight,
             boolean isWorkspace,
             Rect outBounds) {
-        int previewSize = grid.folderIconSizePx;
+        int previewSize = grid.getFolderProfile().getFolderIconSizePx();
 
         int backgroundWidth;
         int backgroundHeight;
