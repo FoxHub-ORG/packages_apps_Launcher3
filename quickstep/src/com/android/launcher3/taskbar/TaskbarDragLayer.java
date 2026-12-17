@@ -21,12 +21,17 @@ import static android.view.KeyEvent.KEYCODE_BACK;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.RectF;
 import android.media.permission.SafeCloseable;
 import android.util.AttributeSet;
 import android.util.FloatProperty;
+import android.view.CrossWindowBlurListeners;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewRootImpl;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 
@@ -36,7 +41,10 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.android.app.viewcapture.ViewCaptureFactory;
+import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.launcher3.AbstractFloatingView;
+import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.util.MultiPropertyFactory;
@@ -80,6 +88,10 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
     private boolean mIsAnimatingTaskbarPinning = false;
 
     private final MultiPropertyFactory<TaskbarDragLayer> mTaskbarBackgroundAlpha;
+    private final Paint mColorOsDockFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mColorOsDockRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mColorOsDockRect = new RectF();
+    private @Nullable BackgroundBlurDrawable mColorOsDockBlur;
 
     public TaskbarDragLayer(@NonNull Context context) {
         this(context, null);
@@ -102,6 +114,8 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         mTaskbarBackgroundAlpha = new MultiPropertyFactory<>(this, BG_ALPHA, INDEX_COUNT,
                 (a, b) -> a * b, 1f);
         mTaskbarBackgroundAlpha.get(INDEX_ALL_OTHER_STATES).setValue(0);
+        mColorOsDockFillPaint.setStyle(Paint.Style.FILL);
+        mColorOsDockRimPaint.setStyle(Paint.Style.STROKE);
     }
 
     public void init(TaskbarDragLayerController.TaskbarDragLayerCallbacks callbacks) {
@@ -183,8 +197,80 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         mBackgroundRenderer.setBackgroundHeight(backgroundHeight);
         mBackgroundRenderer.setBackgroundProgress(mTaskbarBackgroundProgress);
         mBackgroundRenderer.draw(canvas);
+        if (mBackgroundRenderer.getPaint().getAlpha() == 0
+                && Utilities.isColorOSDockEnabled(mContainer)) {
+            drawColorOsTaskbarDockGlass(canvas);
+        }
         super.dispatchDraw(canvas);
         mControllerCallbacks.drawDebugUi(canvas);
+    }
+
+    private void drawColorOsTaskbarDockGlass(Canvas canvas) {
+        TaskbarView taskbarView = findViewById(R.id.taskbar_view);
+        if (taskbarView == null || taskbarView.getVisibility() != View.VISIBLE) return;
+        float alpha = taskbarView.getAlpha();
+        if (alpha <= 0.05f || taskbarView.getChildCount() == 0) return;
+
+        float minLeft = Float.MAX_VALUE;
+        float minTop = Float.MAX_VALUE;
+        float maxRight = -Float.MAX_VALUE;
+        float maxBottom = -Float.MAX_VALUE;
+        int visibleCount = 0;
+        float baseX = taskbarView.getLeft() + taskbarView.getTranslationX();
+        float baseY = taskbarView.getTop() + taskbarView.getTranslationY();
+        for (int i = 0; i < taskbarView.getChildCount(); i++) {
+            View child = taskbarView.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getWidth() <= 0
+                    || child.getHeight() <= 0 || child.getAlpha() <= 0.05f) {
+                continue;
+            }
+            float l = baseX + child.getLeft() + child.getTranslationX();
+            float t = baseY + child.getTop() + child.getTranslationY();
+            float r = l + child.getWidth();
+            float b = t + child.getHeight();
+            if (l < minLeft) minLeft = l;
+            if (t < minTop) minTop = t;
+            if (r > maxRight) maxRight = r;
+            if (b > maxBottom) maxBottom = b;
+            visibleCount++;
+        }
+        if (visibleCount == 0) return;
+
+        float density = getResources().getDisplayMetrics().density;
+        float padH = 18f * density;
+        float padV = 10f * density;
+        mColorOsDockRect.set(
+                Math.max(8f * density, minLeft - padH),
+                Math.max(0f, minTop - padV),
+                Math.min(getWidth() - 8f * density, maxRight + padH),
+                Math.min(getHeight() - 2f * density, maxBottom + padV));
+        if (mColorOsDockRect.width() <= 0 || mColorOsDockRect.height() <= 0) return;
+
+        float radius = Math.min(mColorOsDockRect.height() / 2f, 26f * density);
+        boolean blurSupported = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled();
+        ViewRootImpl viewRoot = getViewRootImpl();
+        if (blurSupported && viewRoot != null) {
+            if (mColorOsDockBlur == null) {
+                mColorOsDockBlur = viewRoot.createBackgroundBlurDrawable();
+            }
+            if (mColorOsDockBlur != null) {
+                mColorOsDockBlur.setBlurRadius(Math.min(36, Math.round(14f * density)));
+                mColorOsDockBlur.setCornerRadius(radius);
+                mColorOsDockBlur.setColor(Color.argb(Math.round(56 * alpha), 255, 255, 255));
+                mColorOsDockBlur.setBounds(
+                        Math.round(mColorOsDockRect.left),
+                        Math.round(mColorOsDockRect.top),
+                        Math.round(mColorOsDockRect.right),
+                        Math.round(mColorOsDockRect.bottom));
+                mColorOsDockBlur.draw(canvas);
+            }
+        } else {
+            mColorOsDockFillPaint.setColor(Color.argb(Math.round(64 * alpha), 255, 255, 255));
+            canvas.drawRoundRect(mColorOsDockRect, radius, radius, mColorOsDockFillPaint);
+        }
+        mColorOsDockRimPaint.setStrokeWidth(Math.max(1f, 1f * density));
+        mColorOsDockRimPaint.setColor(Color.argb(Math.round(88 * alpha), 255, 255, 255));
+        canvas.drawRoundRect(mColorOsDockRect, radius, radius, mColorOsDockRimPaint);
     }
 
     /**

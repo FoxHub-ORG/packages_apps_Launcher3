@@ -370,6 +370,10 @@ public class Hotseat extends CellLayout implements Insettable {
         }
 
         Rect padding = grid.getHotseatLayoutPadding(getContext());
+        if (mColorOsDockEnabled && !grid.isVerticalBarLayout()) {
+            lp.height = Math.max(lp.height,
+                    padding.top + grid.getHotseatProfile().getCellHeightPx() + padding.bottom);
+        }
         setPadding(padding.left, padding.top + topOverlap, padding.right, padding.bottom);
         setLayoutParams(lp);
         InsettableFrameLayout.dispatchInsets(this, insets);
@@ -514,13 +518,22 @@ public class Hotseat extends CellLayout implements Insettable {
 
         float containerOffsetX = icons.getLeft() + icons.getTranslationX();
         float containerOffsetY = icons.getTop() + icons.getTranslationY();
+        int iconSizePx = mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx();
         for (int i = 0; i < icons.getChildCount(); i++) {
             View child = icons.getChildAt(i);
             if (child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
             float l = containerOffsetX + child.getLeft() + child.getTranslationX();
-            float t = containerOffsetY + child.getTop() + child.getTranslationY();
             float r = l + child.getWidth();
-            float b = t + child.getHeight();
+            float childTop = containerOffsetY + child.getTop() + child.getTranslationY();
+            float t;
+            float b;
+            if (child instanceof BubbleTextView) {
+                t = childTop + child.getPaddingTop();
+                b = Math.min(childTop + child.getHeight(), t + iconSizePx);
+            } else {
+                t = childTop;
+                b = childTop + child.getHeight();
+            }
             if (l < minLeft) minLeft = l;
             if (t < minTop) minTop = t;
             if (r > maxRight) maxRight = r;
@@ -531,11 +544,11 @@ public class Hotseat extends CellLayout implements Insettable {
 
         float density = getResources().getDisplayMetrics().density;
         float padH = 18f * density;
-        float padV = 9f * density;
+        float padV = 12f * density;
         float rectLeft = Math.max(8f * density, minLeft - padH);
         float rectRight = Math.min(getWidth() - 8f * density, maxRight + padH);
-        float rectBottom = Math.min(getHeight() - 4f * density, maxBottom + padV);
-        float rectTop = Math.max(2f * density, minTop - padV);
+        float rectBottom = Math.min(getHeight() - 2f * density, maxBottom + padV);
+        float rectTop = Math.max(0f, minTop - padV);
         mColorOsDockRect.set(rectLeft, rectTop, rectRight, rectBottom);
         if (mColorOsDockRect.width() <= 0 || mColorOsDockRect.height() <= 0) return;
 
