@@ -353,8 +353,10 @@ public class PreviewItemManager {
         float totalItemH = rows * itemSize;
 
         float columnGap = cols > 1 ? Math.max(0f, (bgWidth - Math.round(16f * density) - totalItemW) / (cols - 1)) : 0f;
-        if (spanX == 2 && spanY == 1 && cols == 2) {
-            columnGap = Math.min(columnGap, Math.round(18f * density));
+        if (spanX == 2 && spanY == 1 && cols >= 2) {
+            columnGap = (cols == 2)
+                    ? Math.min(columnGap * 0.62f, Math.round(18f * density))
+                    : columnGap * 0.62f;
         }
         float rowGap = rows > 1 ? Math.max(0f, (bgHeight - Math.round(16f * density) - totalItemH) / (rows - 1)) : 0f;
 

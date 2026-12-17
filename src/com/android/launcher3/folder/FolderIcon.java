@@ -1404,6 +1404,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 }
 
                 mFolderName.setPadding(0, 0, 0, 0);
+                if (textWidth > 0 && textHeight > 0) {
+                    mFolderName.measure(
+                            MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(textHeight, MeasureSpec.EXACTLY));
+                }
                 mFolderName.layout(textLeft, textTop, textLeft + textWidth, textTop + textHeight);
             } else {
                 mFolderName.setVisibility(INVISIBLE);
@@ -1500,6 +1505,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     public void onTitleChanged(CharSequence title) {
         if (mFolderName.shouldShowLabel()) {
             mFolderName.applyLabel(title);
+        } else if (shouldShowFolderName()) {
+            mFolderName.setText(title);
         }
         setContentDescription(getAccessiblityTitle(title));
         updateTextVisibility();
