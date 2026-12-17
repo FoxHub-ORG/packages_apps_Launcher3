@@ -319,6 +319,18 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         mGridLayoutRule = new GridFolderLayoutRule();
         mCircleLayoutRule = new CircleFolderLayoutRule();
         mPreviewItemManager = new PreviewItemManager(this);
+        mPrefListener = key -> {
+            if (SHOW_DESKTOP_LABELS.getSharedPrefKey().equals(key)) {
+                updateTextVisibility();
+                mPreviewItemManager.recomputePreviewDrawingParams();
+                layoutFolderName();
+                invalidate();
+                requestLayout();
+                if (getParent() instanceof View parentView) {
+                    parentView.invalidate();
+                }
+            }
+        };
         mDotParams = new DotRenderer.DrawParams();
         mDotParams.setDotColor(Themes.getAttrColor(context, R.attr.notificationDotColor));
         mDotParams.shapeInfo = ThemeManager.INSTANCE.get(context).getIconState().getIconShapeInfo();
