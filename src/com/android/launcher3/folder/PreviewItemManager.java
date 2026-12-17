@@ -335,8 +335,8 @@ public class PreviewItemManager {
 
         int cols = (spanX == 1) ? 1 : (spanX == 2 ? 3 : Math.max(3, spanX));
         int rows = (spanY == 1) ? 1 : (spanY == 2 ? 3 : Math.max(3, spanY));
-        if (spanX == 2 && spanY == 1 && mIcon.getFolderInfo() != null
-                && mIcon.getFolderInfo().getContents().size() == 2) {
+        if (spanX == 2 && spanY == 1 && mIcon.mInfo != null
+                && mIcon.mInfo.getContents().size() == 2) {
             cols = 2;
         }
 
