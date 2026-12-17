@@ -1174,10 +1174,6 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 && mPreviewItemManager.getPreviewItemBounds(mPreviewItemForAnimation, outBounds);
     }
 
-    public PreviewItemManager getPreviewItemManager() {
-        return mPreviewItemManager;
-    }
-
     public FolderPreviewLayout.GridUsage calculateWorkspacePreviewGridUsage(
             int availableSpaceX,
             int availableSpaceY,

@@ -61,7 +61,6 @@ import com.android.launcher3.popup.PopupContainer.Companion.getOpen
 import com.android.launcher3.util.CellAndSpan
 import com.android.launcher3.util.PendingRequestArgs
 import com.android.launcher3.util.Themes
-import com.android.launcher3.util.Themes
 import com.android.launcher3.views.ArrowTipView
 import com.android.launcher3.views.BaseDragLayer
 import com.android.launcher3.widget.LauncherAppWidgetHostView
@@ -508,6 +507,79 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         updateFolderResizeHandlePath(cornerRadius)
     }
 
+    private fun updateFolderResizeHandlePath(cornerRadius: Float) {
+        val right = folderResizeOutlineBounds.right
+        val bottom = folderResizeOutlineBounds.bottom
+        val halfLength = folderResizeHandleLength / 2f
+
+        folderResizeHandlePath.reset()
+
+        val centerInset =
+            cornerRadius * CORNER_MIDPOINT_INSET_FACTOR
+        val centerX =
+            backgroundPadding + right - centerInset
+        val centerY =
+            backgroundPadding + bottom - centerInset
+
+        folderResizeHandleTouchRect.set(
+            Math.round(centerX - folderResizeHandleTouchRadius),
+            Math.round(centerY - folderResizeHandleTouchRadius),
+            Math.round(centerX + folderResizeHandleTouchRadius),
+            Math.round(centerY + folderResizeHandleTouchRadius),
+        )
+
+        if (cornerRadius == 0f) {
+            folderResizeHandlePath.moveTo(right, bottom - halfLength)
+            folderResizeHandlePath.lineTo(right, bottom)
+            folderResizeHandlePath.lineTo(right - halfLength, bottom)
+            return
+        }
+
+        val quarterArcLength =
+            Math.PI.toFloat() * cornerRadius / 2f
+        val cornerBounds =
+            RectF(
+                right - 2f * cornerRadius,
+                bottom - 2f * cornerRadius,
+                right,
+                bottom,
+            )
+
+        if (folderResizeHandleLength <= quarterArcLength) {
+            val halfSweep =
+                Math.toDegrees(
+                    (halfLength / cornerRadius).toDouble()
+                ).toFloat()
+
+            folderResizeHandlePath.arcTo(
+                cornerBounds,
+                45f - halfSweep,
+                2f * halfSweep,
+            )
+        } else {
+            val straightLength =
+                (folderResizeHandleLength - quarterArcLength) / 2f
+
+            folderResizeHandlePath.moveTo(
+                right,
+                bottom - cornerRadius - straightLength,
+            )
+            folderResizeHandlePath.lineTo(
+                right,
+                bottom - cornerRadius,
+            )
+            folderResizeHandlePath.arcTo(
+                cornerBounds,
+                0f,
+                90f,
+            )
+            folderResizeHandlePath.lineTo(
+                right - cornerRadius - straightLength,
+                bottom,
+            )
+        }
+    }
+
     private fun setCornerRadiusFromWidget(widgetView: LauncherAppWidgetHostView) {
         if (widgetView.hasEnforcedCornerRadius()) {
             val resizeFrame = findViewById<ImageView>(R.id.widget_resize_frame)
@@ -863,7 +935,6 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 directionVector[DIRECTION_VERTICAL_INDEX]
         }
 
-        val targetView = resizeTarget.view
         if (
             resizeTarget.canResizeTo(cellX, cellY, spanX, spanY) &&
                 cellLayout.createAreaForResize(
