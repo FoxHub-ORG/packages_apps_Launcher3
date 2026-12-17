@@ -1422,6 +1422,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         updateTextVisibility();
         if (usesWorkspacePreviewLayout()) {
             mPreviewItemManager.recomputePreviewDrawingParams();
+            layoutFolderName();
+            requestLayout();
+            invalidate();
         }
     }
 
@@ -1505,7 +1508,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     public void onTitleChanged(CharSequence title) {
         if (mFolderName.shouldShowLabel()) {
             mFolderName.applyLabel(title);
-        } else if (shouldShowFolderName()) {
+        } else {
             mFolderName.setText(title);
         }
         setContentDescription(getAccessiblityTitle(title));
