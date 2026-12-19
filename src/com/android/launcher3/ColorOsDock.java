@@ -5,8 +5,6 @@ package com.android.launcher3;
 
 import android.database.ContentObserver;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,7 +16,6 @@ import android.view.ViewRootImpl;
 
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 
-import java.util.Arrays;
 
 /** Draws the same glass behind favorites in Launcher and during taskbar handoff. */
 public final class ColorOsDock extends ContentObserver {
@@ -26,10 +23,9 @@ public final class ColorOsDock extends ContentObserver {
 
     private final View mHost;
     private final Runnable mOnChanged;
-    private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF mBounds = new RectF();
-    private float[] mCenters = new float[8];
     private BackgroundBlurDrawable mBlur;
+    private final FluidGlass mGlass = new FluidGlass();
     private boolean mEnabled;
 
     public ColorOsDock(View host, Runnable onChanged) {
@@ -75,9 +71,6 @@ public final class ColorOsDock extends ContentObserver {
             hide();
             return;
         }
-        if (mCenters.length < icons.getChildCount()) {
-            mCenters = new float[icons.getChildCount()];
-        }
         int count = 0;
         mBounds.setEmpty();
         for (int i = 0; i < icons.getChildCount(); i++) {
@@ -89,7 +82,7 @@ public final class ColorOsDock extends ContentObserver {
             float cy = icons.getY() + child.getY() + child.getHeight() / 2f;
             float halfWidth = Math.max(iconSize, child instanceof ViewGroup
                     ? child.getWidth() : 0) / 2f;
-            mCenters[count++] = cx;
+            count++;
             mBounds.union(cx - halfWidth, cy - iconSize / 2f, cx + halfWidth, cy + iconSize / 2f);
         }
         if (count == 0) {
@@ -98,12 +91,12 @@ public final class ColorOsDock extends ContentObserver {
         }
         final float density = mHost.getResources().getDisplayMetrics().density;
         final float alpha = icons.getAlpha();
-        mBounds.inset(-10f * density, -9f * density);
+        mBounds.inset(-12f * density, -7f * density);
         if (!mBounds.intersect(1, 1, mHost.getWidth() - 1, mHost.getHeight() - 1)) {
             hide();
             return;
         }
-        final float radius = mBounds.height() * 0.32f;
+        final float radius = mBounds.height() * 0.38f;
         ViewRootImpl root = mHost.getViewRootImpl();
         boolean canBlur = canvas.isHardwareAccelerated() && root != null
                 && CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled();
@@ -111,7 +104,7 @@ public final class ColorOsDock extends ContentObserver {
         if (canBlur && mBlur != null) {
             mBlur.setVisible(true, false);
             mBlur.setAlpha(Math.round(255 * alpha));
-            mBlur.setBlurRadius(Math.round(18f * density));
+            mBlur.setBlurRadius(Math.round(24f * density));
             mBlur.setCornerRadius(radius);
             mBlur.setBounds(Math.round(mBounds.left), Math.round(mBounds.top),
                     Math.round(mBounds.right), Math.round(mBounds.bottom));
@@ -119,26 +112,6 @@ public final class ColorOsDock extends ContentObserver {
         } else {
             hide();
         }
-        mPaint.setStyle(Paint.Style.FILL);
-        mPaint.setColor(Color.argb(Math.round(alpha * (canBlur ? 46 : 76)), 255, 255, 255));
-        canvas.drawRoundRect(mBounds, radius, radius, mPaint);
-        mPaint.setStyle(Paint.Style.STROKE);
-        mPaint.setStrokeWidth(2f);
-        mPaint.setColor(Color.argb(Math.round(alpha * 78), 255, 255, 255));
-        canvas.drawRoundRect(mBounds, radius, radius, mPaint);
-
-        // Split the outer groups at actual icon gaps, including in RTL and sparse rows.
-        mPaint.setStrokeWidth(2f * density);
-        mPaint.setStrokeCap(Paint.Cap.ROUND);
-        Arrays.sort(mCenters, 0, count);
-        if (count >= 4) drawDivider(canvas, 2, iconSize);
-        if (count >= 6) drawDivider(canvas, count - Math.min(5, count / 3 + 1), iconSize);
-    }
-
-    private void drawDivider(Canvas canvas, int gap, int iconSize) {
-        if (mCenters[gap] - mCenters[gap - 1] < iconSize + 2 * mPaint.getStrokeWidth()) return;
-        float x = (mCenters[gap - 1] + mCenters[gap]) / 2;
-        float dy = Math.min(mBounds.height() * 0.24f, 15f * mHost.getResources().getDisplayMetrics().density);
-        canvas.drawLine(x, mBounds.centerY() - dy, x, mBounds.centerY() + dy, mPaint);
+        mGlass.draw(canvas, mBounds, radius, alpha, canBlur && mBlur != null);
     }
 }

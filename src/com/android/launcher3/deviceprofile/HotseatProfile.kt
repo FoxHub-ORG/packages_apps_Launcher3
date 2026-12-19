@@ -145,6 +145,14 @@ data class HotseatProfile(
             isVerticalBarLayout: Boolean,
             numShownHotseatIconsParam: Int,
         ): HotseatWithBorderAndSpace {
+            // The tablet glass dock places search on the workspace. Reserve no inline
+            // search space and keep all favorite ranks addressable in both rotations.
+            if (inv.deviceType == InvariantDeviceProfile.TYPE_TABLET && numShownHotseatIconsParam >= 13) {
+                val width = min(deviceProperties.availableWidthPx * 95 / 100,
+                    workspaceProfile.iconSizePx * numShownHotseatIconsParam * 6 / 5)
+                return HotseatWithBorderAndSpace(width, numShownHotseatIconsParam, inv.numColumns,
+                    hotseatProfileInitialValues.minQsbWidthPx, 0)
+            }
             if (!isScalableGrid)
                 return HotseatWithBorderAndSpace(
                     widthPx = 0,

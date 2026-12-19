@@ -131,7 +131,7 @@ public class Hotseat extends CellLayout implements Insettable {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         mDock.draw(canvas, hasColorOsDock() ? getShortcutsAndWidgets() : null,
-                mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx(), null);
+                mActivity.getDeviceProfile().getDockIconSizePx(), null);
         super.dispatchDraw(canvas);
     }
 

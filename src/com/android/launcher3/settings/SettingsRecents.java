@@ -290,7 +290,13 @@ public class SettingsRecents extends CollapsingToolbarBaseActivity
             }
 
             LauncherDisplayInfo info = DisplayController.INSTANCE.get(getContext()).getInfo();
-            if (key.equals(RECENTS_CATEGORY_ACTION) || key.equals(RECENTS_SCROLL_VIBRATE_PREF) || key.equals(RECENTS_STYLE_PREF)) {
+            if (key.equals(RECENTS_STYLE_PREF) && info.isLargeScreen(info.realBounds)
+                    && preference instanceof androidx.preference.ListPreference list) {
+                list.setEntries(new String[] {getString(R.string.recents_style_default),
+                        getString(R.string.recents_style_coloros)});
+                list.setEntryValues(new String[] {"default", "coloros"});
+            }
+            if (key.equals(RECENTS_CATEGORY_ACTION) || key.equals(RECENTS_SCROLL_VIBRATE_PREF)) {
                 return !info.isLargeScreen(info.realBounds);
             }
 

@@ -6117,7 +6117,8 @@ public abstract class RecentsView<
     }
 
     private void doScrollScale() {
-        if (showAsGrid() || mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen()) return;
+        if (showAsGrid() || (!mRecentsStyle.equals("coloros")
+                && mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen())) return;
         if (!isPageScrollsInitialized()) return;
 
         int childCount = Math.min(mPageScrolls.length, getChildCount());
@@ -6128,7 +6129,8 @@ public abstract class RecentsView<
         final boolean isIOS = mRecentsStyle.equals("ios");
         final boolean isOxygen = mRecentsStyle.equals("oxygen");
 
-        mScrollScale = isOxygen ? 0.92f : 0.85f;
+        final boolean colorOs = mRecentsStyle.equals("coloros");
+        mScrollScale = colorOs ? 0.90f : isOxygen ? 0.92f : 0.85f;
 
         float overlapFactor = getStackStyleOverlapFactor();
         final boolean applyOverlap = (overlapFactor > 0);
@@ -6193,7 +6195,18 @@ public abstract class RecentsView<
                 float dist = childCenter - containerCenter;
                 float absDist = Math.abs(dist);
 
-                if (isStaple) {
+                if (colorOs) {
+                    float t = Math.min(1f, scrollDelta / (float) scaleArea);
+                    float depth = t * t * (3f - 2f * t) * overlapFactor;
+                    float delta = getStackStyleTranslation(dist, childSize, overlapFactor);
+                    var offset = tv.getPrimaryTaskOffsetTranslationProperty();
+                    offset.set(tv, offset.get(tv) + delta);
+                    child.setScaleX(1f - .10f * depth);
+                    child.setScaleY(1f - .10f * depth);
+                    child.setTranslationZ(-12f * depth);
+                    tv.setColorTint(.12f * depth, android.graphics.Color.BLACK);
+                    styleApplied = true;
+                } else if (isStaple) {
                     applyKamiStyle(tv, child, dist, absDist, childSize, baseScale, overlapFactor);
                     styleApplied = true;
                 } else if (isIOS) {
@@ -6371,7 +6384,8 @@ public abstract class RecentsView<
     }
 
     public float getScrollScale(RemoteTargetHandle rth) {
-        if (rth == null || showAsGrid() || mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen()) return 1f;
+        if (rth == null || showAsGrid() || (!mRecentsStyle.equals("coloros")
+                && mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen())) return 1f;
         if (!isPageScrollsInitialized()) return 1f;
         int childCount = Math.min(mPageScrolls.length, getChildCount());
         for (int i = 0; i < childCount; i++) {
@@ -6423,7 +6437,7 @@ public abstract class RecentsView<
     }
 
     public boolean isStackRecentsStyleActive() {
-        return mRecentsStyle.equals("staple")
+        return mRecentsStyle.equals("coloros") || mRecentsStyle.equals("staple")
                 || mRecentsStyle.equals("ios")
                 || mRecentsStyle.equals("oxygen");
     }
@@ -6491,6 +6505,10 @@ public abstract class RecentsView<
 
     private float getStackStyleTranslation(float dist, float childSize, float overlapFactor) {
         float absDist = Math.abs(dist);
+        if (mRecentsStyle.equals("coloros")) {
+            // Use identical geometry for scrolling and post-dismiss reflow.
+            return -Math.copySign(Math.min(absDist * .18f, childSize * .36f), dist) * overlapFactor;
+        }
         if (mRecentsStyle.equals("staple")) {
             float stapleDistance = childSize * 0.60f;
             if (absDist <= stapleDistance) {

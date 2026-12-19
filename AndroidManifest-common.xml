@@ -87,6 +87,14 @@
         android:restoreAnyVersion="true"
         android:supportsRtl="true" >
 
+        <receiver android:name="com.android.launcher3.FluidClockProvider"
+            android:label="@string/fluid_clock_name" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/fluid_clock_info" />
+        </receiver>
+
         <!-- Intent received when a session is committed -->
         <receiver
             android:name="com.android.launcher3.SessionCommitReceiver"

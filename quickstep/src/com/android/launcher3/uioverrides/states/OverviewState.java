@@ -185,7 +185,7 @@ public class OverviewState extends LauncherState {
 
     @Override
     public boolean displayOverviewTasksAsGrid(DeviceProfile deviceProfile) {
-        return deviceProfile.getDeviceProperties().isLargeScreen();
+        return deviceProfile.getDeviceProperties().isLargeScreen() && !deviceProfile.usesColorOsRecents();
     }
 
     @Override

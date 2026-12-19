@@ -1,0 +1,8 @@
+<resources>
+    <string name="tablet_dock_count">ColorOS dock capacity</string>
+    <string-array name="tablet_dock_counts" translatable="false">
+        <item>13</item><item>14</item><item>15</item>
+    </string-array>
+    <string name="recents_style_coloros" translatable="false">ColorOS</string>
+    <string name="fluid_clock_name">Fluid clock</string>
+</resources>

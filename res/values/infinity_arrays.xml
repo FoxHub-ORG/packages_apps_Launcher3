@@ -112,6 +112,7 @@
         <item>@string/recents_style_staple</item>
         <item>@string/recents_style_ios</item>
         <item>@string/recents_style_oxygen</item>
+        <item>@string/recents_style_coloros</item>
     </string-array>
 
     <string-array name="recents_styles_values" translatable="false">
@@ -120,6 +121,7 @@
         <item>staple</item>
         <item>ios</item>
         <item>oxygen</item>
+        <item>coloros</item>
     </string-array>
 
     <string-array name="overview_gesture_action_entries">

@@ -23,6 +23,15 @@
         android:key="general_category"
         android:title="@string/general_category_title">
 
+        <ListPreference
+            android:key="pref_tablet_dock_count"
+            android:title="@string/tablet_dock_count"
+            android:entries="@array/tablet_dock_counts"
+            android:entryValues="@array/tablet_dock_counts"
+            android:defaultValue="15"
+            android:summary="%s"
+            launcher:iconSpaceReserved="false" />
+
         <SwitchPreferenceCompat
             android:defaultValue="false"
             android:key="pref_workspace_lock"

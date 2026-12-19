@@ -221,6 +221,8 @@ public class SettingsHomescreen extends CollapsingToolbarBaseActivity
 
             PreferenceScreen screen = getPreferenceScreen();
 
+            Preference count = screen.findPreference("pref_tablet_dock_count");
+            if (count != null) count.setVisible(getResources().getConfiguration().smallestScreenWidthDp >= 600);
             mShowGoogleAppPref = screen.findPreference(KEY_MINUS_ONE);
             mShowGoogleBarPref = screen.findPreference(LauncherPrefs.DOCK_SEARCH.getSharedPrefKey());
             mHotseatQsbOpacityPref = screen.findPreference(LauncherPrefs.HOTSEAT_QSB_OPACITY.getSharedPrefKey());

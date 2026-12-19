@@ -197,6 +197,12 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                 child.setPadding(cellPaddingX, cellPaddingY, cellPaddingX, 0);
             }
         }
+        if (mContainerType == HOTSEAT && dp.getHotseatProfile().getNumShownIcons() >= 13) {
+            int extra = Math.max(0, dp.getWorkspaceProfile().getIconSizePx() - lp.width);
+            lp.x -= extra / 2;
+            lp.width += extra;
+            child.setPadding(0, child.getPaddingTop(), 0, 0);
+        }
         int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY);
         int childheightMeasureSpec = MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY);
         child.measure(childWidthMeasureSpec, childheightMeasureSpec);
@@ -245,6 +251,16 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                     -(lp.height - (lp.height * scaleY)) / 2.0f);
         }
 
+        if (mContainerType == HOTSEAT) {
+            DeviceProfile dp = mActivity.getDeviceProfile();
+            if (dp.getHotseatProfile().getNumShownIcons() >= 13) {
+                // Measure at native icon size to avoid clipping the drawable in portrait.
+                int size = dp.getWorkspaceProfile().getIconSizePx();
+                float scale = dp.getDockIconSizePx() / (float) Math.max(1, size);
+                child.setScaleX(scale);
+                child.setScaleY(scale);
+            }
+        }
         int childLeft = lp.x;
         int childTop = lp.y;
 

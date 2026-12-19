@@ -568,6 +568,17 @@ public class DeviceProfile {
         );
     }
 
+    public boolean usesColorOsRecents() {
+        return "coloros".equals(LauncherPrefs.RECENTS_STYLE.get(mInfo.context));
+    }
+
+    public int getDockIconSizePx() {
+        int size = mWorkspaceProfile.getIconSizePx();
+        if (mHotseatProfile.getNumShownIcons() < 13) return size;
+        return Math.min(Math.round(size * .89f),
+                mHotseatProfile.getWidthPx() * 4 / (5 * mHotseatProfile.getNumShownIcons()));
+    }
+
     public LauncherDisplayInfo getDisplayInfo() {
         return mInfo;
     }
@@ -983,7 +994,8 @@ public class DeviceProfile {
                 context.getContentResolver(), ColorOsDock.SETTING, 0) != 0) {
             // Use the same centered cell positions for the hotseat and taskbar animations.
             int count = Math.max(1, mHotseatProfile.getNumShownIcons());
-            int width = mWorkspaceProfile.getIconSizePx() * count
+            int width = count >= 13 ? mHotseatProfile.getWidthPx()
+                    : mWorkspaceProfile.getIconSizePx() * count
                     + mHotseatProfile.getBorderSpace() * (count - 1);
             int side = Math.max(0, (mDeviceProperties.getAvailableWidthPx() - width) / 2);
             hotseatBarPadding.left = side + mDeviceProperties.getInsets().left;

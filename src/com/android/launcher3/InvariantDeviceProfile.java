@@ -306,7 +306,8 @@ public class InvariantDeviceProfile {
             } else if (WORKSPACE_ITEMS_LABEL_HIDDEN.getSharedPrefKey().equals(key)
                     && com.android.systemui.shared.Flags.workspaceItemsLabelHidden()) {
                 onConfigChanged();
-            } else if (ALLAPPS_ICON_CUSTOMIZATION.getSharedPrefKey().equals(key) ||
+            } else if (LauncherPrefs.TABLET_DOCK_COUNT.getSharedPrefKey().equals(key) ||
+                    ALLAPPS_ICON_CUSTOMIZATION.getSharedPrefKey().equals(key) ||
                     DRAWER_OPEN_KEYBOARD.getSharedPrefKey().equals(key) ||
                     SHOW_DESKTOP_LABELS.getSharedPrefKey().equals(key) ||
                     SHOW_DRAWER_LABELS.getSharedPrefKey().equals(key) ||
@@ -318,9 +319,19 @@ public class InvariantDeviceProfile {
                 onConfigChanged();
             }
         };
-        prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE);
+        prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE, LauncherPrefs.TABLET_DOCK_COUNT);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
-                FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE));
+                FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE, LauncherPrefs.TABLET_DOCK_COUNT));
+
+        android.database.ContentObserver dockObserver = new android.database.ContentObserver(
+                new android.os.Handler(context.getMainLooper())) {
+            @Override public void onChange(boolean selfChange) {
+                if (deviceType == TYPE_TABLET) onConfigChanged();
+            }
+        };
+        context.getContentResolver().registerContentObserver(
+                android.provider.Settings.System.getUriFor(ColorOsDock.SETTING), false, dockObserver);
+        lifeCycle.addCloseable(() -> context.getContentResolver().unregisterContentObserver(dockObserver));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());
@@ -468,6 +479,13 @@ public class InvariantDeviceProfile {
         numShownHotseatIcons = closestProfile.numHotseatIcons;
         numDatabaseHotseatIcons = deviceType == TYPE_MULTI_DISPLAY || deviceType == TYPE_DESKTOP
                 ? closestProfile.numDatabaseHotseatIcons : closestProfile.numHotseatIcons;
+
+        if (deviceType == TYPE_TABLET && android.provider.Settings.System.getInt(
+                context.getContentResolver(), ColorOsDock.SETTING, 0) != 0) {
+            String selected = mPrefs.get(LauncherPrefs.TABLET_DOCK_COUNT);
+            numShownHotseatIcons = "13".equals(selected) ? 13 : "14".equals(selected) ? 14 : 15;
+            numDatabaseHotseatIcons = numShownHotseatIcons;
+        }
 
         hotseatBarBottomSpace = displayOption.hotseatBarBottomSpace;
         hotseatQsbSpace = displayOption.hotseatQsbSpace;

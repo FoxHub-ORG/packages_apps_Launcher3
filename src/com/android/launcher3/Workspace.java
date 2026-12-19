@@ -478,6 +478,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         lp.topMargin = lp.leftMargin = lp.rightMargin = 0;
         lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
         lp.bottomMargin = grid.getHotseatProfile().getBarSizePx();
+        if (grid.getHotseatProfile().getNumShownIcons() >= 13) {
+            lp.bottomMargin += Math.round(9f * getResources().getDisplayMetrics().density);
+        }
         mPageIndicator.setLayoutParams(lp);
     }
 

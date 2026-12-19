@@ -84,6 +84,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
     private final RectF mScaledBackgroundBounds = new RectF();
     private final RectF mStrokeBoundsF = new RectF();
 
+    private final com.android.launcher3.FluidGlass mGlass = new com.android.launcher3.FluidGlass();
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     float mScale = 1f;
@@ -473,7 +474,13 @@ public class PreviewBackground extends DelegatedCellDrawing {
     }
 
     public void drawBackground(Canvas canvas) {
-        drawBackground(canvas, getBgColor());
+        if (mContext.getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            RectF bounds = getBoundsAtScale(mScale);
+            mGlass.draw(canvas, bounds, Math.min(bounds.width(), bounds.height()) * .25f,
+                    Color.alpha(getBgColor()) / 255f, false);
+        } else {
+            drawBackground(canvas, getBgColor());
+        }
     }
 
     public void drawBackground(Canvas canvas, int colorOverride) {

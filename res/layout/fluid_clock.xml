@@ -1,0 +1,33 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/fluid_clock_widget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:orientation="horizontal"
+        android:layoutDirection="ltr"
+        android:gravity="center">
+        <TextClock
+            android:id="@+id/fluid_clock_hour"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:format12Hour="h"
+            android:format24Hour="HH"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#FFFF404E"
+            android:textSize="52dp" />
+        <TextClock
+            android:id="@+id/fluid_clock_minute"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:format12Hour=":mm"
+            android:format24Hour=":mm"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#FFFFFFFF"
+            android:textSize="52dp" />
+    </LinearLayout>
+</FrameLayout>
