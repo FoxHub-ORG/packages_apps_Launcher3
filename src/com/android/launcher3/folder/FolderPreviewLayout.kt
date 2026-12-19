@@ -213,6 +213,14 @@ object FolderPreviewLayout {
         val directPlacements = calculateDirectPlacements(selection.directItems, grid, isRtl)
 
         if (selection.overviewItems.isEmpty()) {
+            // Use the same centered bounds for painting, hit-testing, and launch animations.
+            val remainder = directPlacements.size % grid.columns
+            if (remainder != 0) {
+                val shift = (grid.columns - remainder) * (grid.itemSize + grid.columnGap) / 2f
+                for (i in directPlacements.size - remainder until directPlacements.size) {
+                    directPlacements[i].bounds.offset(if (isRtl) -shift else shift, 0f)
+                }
+            }
             return Snapshot(snapshotBounds, null, directPlacements)
         }
 

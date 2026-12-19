@@ -2280,7 +2280,68 @@ public class Launcher extends StatefulActivity<LauncherState>
      * <p>
      * Implementation of the method from LauncherModel.Callbacks.
      */
-    public void finishBindingItems(IntSet pagesBoundFirst) {}
+    public void finishBindingItems(IntSet pagesBoundFirst) {
+        syncDockSearchWidget();
+    }
+
+    /** Only remove widgets installed by the dock, and respect manual removal until re-enabled. */
+    void syncDockSearchWidget() {
+        if (mWorkspace == null || mHotseat == null || modelCallbacks == null
+                || isWorkspaceLoading() || isDestroyed()
+                || !mHotseat.isAttachedToWindow()) return;
+        var prefs = getSharedPreferences("coloros_dock", MODE_PRIVATE);
+        String key = "widget_" + getDeviceProfile().inv.dbFile;
+        int ownedId = prefs.getInt(key, ItemInfo.NO_ID);
+        var component = new android.content.ComponentName(
+                LauncherAppWidgetProviderInfo.CUSTOM_WIDGET_PACKAGE,
+                com.android.launcher3.qsb.OseCustomWidget.INSTANCE.getId());
+        if (!mHotseat.hasColorOsDock()) {
+            if (ownedId == ItemInfo.NO_ID) return;
+            View owned = mWorkspace.mapOverItems((item, view) -> item.id == ownedId
+                    && item instanceof LauncherAppWidgetInfo widget
+                    && component.equals(widget.providerName));
+            if (owned != null) removeItem(owned, (ItemInfo) owned.getTag(), true,
+                    "Search returned to the hotseat");
+            prefs.edit().remove(key).apply();
+            return;
+        }
+        if (mHotseat.getQsb() == null || ownedId != ItemInfo.NO_ID
+                || mWorkspace.mapOverItems((item, view) -> item instanceof LauncherAppWidgetInfo w
+                        && component.equals(w.providerName)) != null) return;
+        int[] cell = new int[2];
+        int maxSpan = Math.min(3, getDeviceProfile().inv.numColumns);
+        for (int span = maxSpan; span >= 2; span--) {
+            for (int i = 0; i < mWorkspace.getPageCount(); i++) {
+                int screen = mWorkspace.getScreenIdForPageIndex(i);
+                CellLayout page = mWorkspace.getScreenWithId(screen);
+                if (screen >= 0 && page != null && page.findCellForSpan(cell, span, 1)) {
+                    addDockSearchWidget(component, screen, cell, span, key);
+                    return;
+                }
+            }
+        }
+        mWorkspace.addExtraEmptyScreens();
+        for (int screen : mWorkspace.commitExtraEmptyScreens()) {
+            CellLayout page = mWorkspace.getScreenWithId(screen);
+            if (page != null && page.findCellForSpan(cell, maxSpan, 1)) {
+                addDockSearchWidget(component, screen, cell, maxSpan, key);
+                return;
+            }
+        }
+    }
+
+    private void addDockSearchWidget(android.content.ComponentName component, int screen,
+            int[] cell, int span, String key) {
+        int widgetId = CustomWidgetManager.INSTANCE.get(this).allocateCustomAppWidgetId(component);
+        LauncherAppWidgetInfo widget = new LauncherAppWidgetInfo(widgetId, component);
+        widget.spanX = span;
+        widget.spanY = 1;
+        widget.minSpanX = 1;
+        widget.minSpanY = 1;
+        getModelWriter().addItemToDatabase(widget, CONTAINER_DESKTOP, screen, cell[0], cell[1]);
+        bindAppWidget(widget);
+        getSharedPreferences("coloros_dock", MODE_PRIVATE).edit().putInt(key, widget.id).apply();
+    }
 
     private boolean canAnimatePageChange() {
         if (mDragController.isDragging()) {

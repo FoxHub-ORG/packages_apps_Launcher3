@@ -128,7 +128,9 @@ constructor(
         val folderNameVisibility: Int = folderIcon.folderName.visibility
         val isIconVisible = folderIcon.iconVisible
 
-        folderIcon.setTextVisible(false)
+        // A snapshot must not change FolderIcon's persistent label policy. An unnamed
+        // folder may gain a title while open, even if its label starts out invisible.
+        folderIcon.folderName.visibility = View.INVISIBLE
         folderIcon.setIconVisible(false)
 
         // Exclude other folders attached to the drag layer to protect against

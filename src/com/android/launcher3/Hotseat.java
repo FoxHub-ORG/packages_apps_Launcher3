@@ -25,28 +25,17 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.database.ContentObserver;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.Rect;
-import android.graphics.RectF;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.UserHandle;
-import android.provider.Settings;
 import android.util.AttributeSet;
-import android.view.CrossWindowBlurListeners;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewDebug;
 import android.view.ViewGroup;
-import android.view.ViewRootImpl;
 import android.widget.FrameLayout;
 
-import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
@@ -80,11 +69,12 @@ public class Hotseat extends CellLayout implements Insettable {
     public static final int ALPHA_CHANNEL_PREVIEW_RENDERER = 1;
     public static final int ALPHA_CHANNEL_TASKBAR_STASH = 2;
     public static final int ALPHA_CHANNEL_ASSISTANT_VISIBILITY = 3;
-    public static final int ALPHA_CHANNEL_CHANNELS_COUNT = 4;
+    private static final int ALPHA_CHANNEL_DOCK = 4;
+    public static final int ALPHA_CHANNEL_CHANNELS_COUNT = 5;
 
     @Retention(RetentionPolicy.RUNTIME)
     @IntDef({ALPHA_CHANNEL_TASKBAR_ALIGNMENT, ALPHA_CHANNEL_PREVIEW_RENDERER,
-            ALPHA_CHANNEL_TASKBAR_STASH, ALPHA_CHANNEL_ASSISTANT_VISIBILITY})
+            ALPHA_CHANNEL_TASKBAR_STASH, ALPHA_CHANNEL_ASSISTANT_VISIBILITY, ALPHA_CHANNEL_DOCK})
     public @interface HotseatQsbAlphaId {
     }
 
@@ -112,6 +102,38 @@ public class Hotseat extends CellLayout implements Insettable {
     private final MultiPropertyFactory mIconsTranslationXFactory;
 
     private final @Nullable View mQsb;
+    private final ColorOsDock mDock = new ColorOsDock(this, this::updateDock);
+    private final Rect mDockInsets = new Rect();
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        mDock.attach();
+        // Binding can complete before the hotseat is attached, including after a cold start.
+        if (mActivity instanceof Launcher launcher) post(launcher::syncDockSearchWidget);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        mDock.detach();
+        super.onDetachedFromWindow();
+    }
+
+    private void updateDock() {
+        if (getLayoutParams() instanceof FrameLayout.LayoutParams) setInsets(mDockInsets);
+        if (mActivity instanceof Launcher launcher) post(launcher::syncDockSearchWidget);
+    }
+
+    boolean hasColorOsDock() {
+        return mDock.isEnabled() && !mActivity.getDeviceProfile().isVerticalBarLayout();
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        mDock.draw(canvas, hasColorOsDock() ? getShortcutsAndWidgets() : null,
+                mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx(), null);
+        super.dispatchDraw(canvas);
+    }
 
     public Hotseat(Context context) {
         this(context, null);
@@ -290,6 +312,7 @@ public class Hotseat extends CellLayout implements Insettable {
 
     @Override
     public void setInsets(Rect insets) {
+        mDockInsets.set(insets);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) getLayoutParams();
         DeviceProfile grid = mActivity.getDeviceProfile();
 
@@ -306,7 +329,8 @@ public class Hotseat extends CellLayout implements Insettable {
             }
         } else {
             if (mQsb != null) {
-                mQsb.setVisibility(View.VISIBLE);
+                setQsbAlpha(hasColorOsDock() ? 0f : 1f, ALPHA_CHANNEL_DOCK);
+                if (!hasColorOsDock() && mQsb.getAlpha() > 0f) mQsb.setVisibility(View.VISIBLE);
             }
             lp.gravity = Gravity.BOTTOM;
             lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -320,6 +344,11 @@ public class Hotseat extends CellLayout implements Insettable {
         }
 
         Rect padding = grid.getHotseatLayoutPadding(getContext());
+        if (hasColorOsDock()) {
+            int edge = Math.round(10f * getResources().getDisplayMetrics().density);
+            topOverlap = Math.max(topOverlap, edge - padding.top);
+            lp.height = grid.getHotseatProfile().getBarSizePx() + topOverlap;
+        }
         setPadding(padding.left, padding.top + topOverlap, padding.right, padding.bottom);
         setLayoutParams(lp);
         InsettableFrameLayout.dispatchInsets(this, insets);

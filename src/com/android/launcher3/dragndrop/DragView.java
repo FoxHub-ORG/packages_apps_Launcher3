@@ -190,7 +190,10 @@ public class DragView extends FrameLayout {
             setClipToPadding(false);
         }
 
-        mEndScale = (width + finalScaleDps) / width;
+        boolean liftIcon = getResources().getConfiguration().smallestScreenWidthDp >= 600
+                && width == height && width > 0 && finalScaleDps > 0;
+        mEndScale = liftIcon ? Math.min(1.14f, 1f + finalScaleDps / width)
+                : (width + finalScaleDps) / width;
 
         // Set the initial scale to avoid any jumps
         setScaleX(initialScale);
@@ -198,7 +201,10 @@ public class DragView extends FrameLayout {
 
         // Animate the view into the correct position
         mScaleAnim = ValueAnimator.ofFloat(0f, 1f);
-        mScaleAnim.setDuration(VIEW_ZOOM_DURATION);
+        mScaleAnim.setDuration(liftIcon ? 210 : VIEW_ZOOM_DURATION);
+        if (liftIcon) {
+            mScaleAnim.setInterpolator(new android.view.animation.OvershootInterpolator(0.8f));
+        }
         mScaleAnim.addUpdateListener(animation -> {
             final float value = (Float) animation.getAnimatedValue();
             setScaleX(Utilities.mapRange(value, initialScale, mEndScale));

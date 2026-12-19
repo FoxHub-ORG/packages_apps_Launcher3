@@ -462,6 +462,9 @@ public class PreviewBackground extends DelegatedCellDrawing {
     }
 
     public int getBgColor() {
+        if (mIsWorkspace && mContext.getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            return setColorAlphaBound(mBgColor, 140);
+        }
         return mBgColor;
     }
 

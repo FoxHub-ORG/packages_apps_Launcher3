@@ -315,9 +315,10 @@ public class PreviewItemManager {
         float standardIconSize = deviceProfile.getWorkspaceProfile().getIconSizePx();
         float density = standardIconSize / 60.f;
 
+        int count = mIcon.mInfo == null ? 1 : Math.max(1, mIcon.mInfo.getContents().size());
         if (spanX == 1 && spanY == 1) {
-            int cols = 2;
-            int rows = 2;
+            int cols = Math.min(2, count);
+            int rows = count <= 2 ? 1 : 2;
             float padding = Math.round(5f * density);
             float availW = Math.max(0f, backgroundBounds.width() - 2 * padding);
             float availH = Math.max(0f, backgroundBounds.height() - 2 * padding);
@@ -335,9 +336,17 @@ public class PreviewItemManager {
 
         int cols = (spanX == 1) ? 1 : (spanX == 2 ? 3 : Math.max(3, spanX));
         int rows = (spanY == 1) ? 1 : (spanY == 2 ? 3 : Math.max(3, spanY));
-        if (spanX == 2 && spanY == 1 && mIcon.mInfo != null
-                && mIcon.mInfo.getContents().size() == 2) {
-            cols = 2;
+        // Pack a short row or column first. Larger folders expand to a balanced
+        // grid, reserving the last tile for overflow once all cells are occupied.
+        if (count < cols * rows) {
+            if (spanY > spanX) {
+                rows = Math.min(rows, count);
+                cols = Math.min(cols, (count + rows - 1) / rows);
+            } else {
+                int preferred = spanX == spanY ? (int) Math.ceil(Math.sqrt(count)) : count;
+                cols = Math.min(cols, Math.max(preferred, (count + rows - 1) / rows));
+                rows = Math.min(rows, (count + cols - 1) / cols);
+            }
         }
 
         float bgWidth = backgroundBounds.width();
@@ -362,6 +371,8 @@ public class PreviewItemManager {
         }
         float rowGap = rows > 1 ? Math.max(0f, (bgHeight - Math.round(16f * density) - totalItemH) / (rows - 1)) : 0f;
 
+        columnGap = Math.min(columnGap, itemSize * 0.46f);
+        rowGap = Math.min(rowGap, itemSize * 0.46f);
         float totalGridW = cols * itemSize + (cols - 1) * columnGap;
         float totalGridH = rows * itemSize + (rows - 1) * rowGap;
 

@@ -979,6 +979,16 @@ public class DeviceProfile {
                             + mDeviceProperties.getInsets().right,
                     getHotseatBarBottomPadding());
         }
+        if (!isVerticalBarLayout() && android.provider.Settings.System.getInt(
+                context.getContentResolver(), ColorOsDock.SETTING, 0) != 0) {
+            // Use the same centered cell positions for the hotseat and taskbar animations.
+            int count = Math.max(1, mHotseatProfile.getNumShownIcons());
+            int width = mWorkspaceProfile.getIconSizePx() * count
+                    + mHotseatProfile.getBorderSpace() * (count - 1);
+            int side = Math.max(0, (mDeviceProperties.getAvailableWidthPx() - width) / 2);
+            hotseatBarPadding.left = side + mDeviceProperties.getInsets().left;
+            hotseatBarPadding.right = side + mDeviceProperties.getInsets().right;
+        }
         return hotseatBarPadding;
     }
 

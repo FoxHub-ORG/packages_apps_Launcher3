@@ -43,6 +43,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.android.app.viewcapture.ViewCaptureFactory;
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.launcher3.AbstractFloatingView;
+import com.android.launcher3.ColorOsDock;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.testing.TestLogging;
@@ -55,6 +56,8 @@ import com.android.launcher3.views.BaseDragLayer;
  * Top-level ViewGroup that hosts the TaskbarView as well as Views created by it such as Folder.
  */
 public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
+
+    private final ColorOsDock mDock = new ColorOsDock(this, this::requestLayout);
 
     private static final int INDEX_ALL_OTHER_STATES = 0;
     private static final int INDEX_STASH_ANIM = 1;
@@ -155,6 +158,7 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        mDock.attach();
         getViewTreeObserver().addOnComputeInternalInsetsListener(mTaskbarInsetsComputer);
         mViewCaptureCloseable = ViewCaptureFactory.getInstance(getContext())
                 .startCapture(getRootView(), ".Taskbar");
@@ -162,6 +166,7 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
 
     @Override
     protected void onDetachedFromWindow() {
+        mDock.detach();
         super.onDetachedFromWindow();
         mViewCaptureCloseable.close();
         onDestroy(true);
@@ -191,6 +196,11 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         mBackgroundRenderer.setBackgroundHeight(backgroundHeight);
         mBackgroundRenderer.setBackgroundProgress(mTaskbarBackgroundProgress);
         mBackgroundRenderer.draw(canvas);
+        if (mDock.isEnabled()) {
+            TaskbarView icons = backgroundHeight <= 1f ? findViewById(R.id.taskbar_view) : null;
+            mDock.draw(canvas, icons, mContainer.getDeviceProfile().getWorkspaceProfile()
+                    .getIconSizePx(), icons == null ? null : icons.getQsb());
+        }
         super.dispatchDraw(canvas);
         mControllerCallbacks.drawDebugUi(canvas);
     }
