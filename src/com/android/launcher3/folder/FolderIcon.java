@@ -250,8 +250,10 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             return 1;
         }
 
-        int lpSpan = getLayoutParams() instanceof CellLayoutLayoutParams lp ? lp.cellHSpan : 1;
-        return Math.max(mInfo.spanX, Math.max(1, lpSpan));
+        if (getLayoutParams() instanceof CellLayoutLayoutParams lp && lp.cellHSpan > 0) {
+            return lp.cellHSpan;
+        }
+        return Math.max(1, mInfo.spanX);
     }
 
     int getCurrentSpanY() {
@@ -259,8 +261,10 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             return 1;
         }
 
-        int lpSpan = getLayoutParams() instanceof CellLayoutLayoutParams lp ? lp.cellVSpan : 1;
-        return Math.max(mInfo.spanY, Math.max(1, lpSpan));
+        if (getLayoutParams() instanceof CellLayoutLayoutParams lp && lp.cellVSpan > 0) {
+            return lp.cellVSpan;
+        }
+        return Math.max(1, mInfo.spanY);
     }
 
     public boolean usesWorkspacePreviewLayout() {
@@ -270,6 +274,14 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     private void updateTextVisibility() {
         boolean show = shouldShowFolderName();
+        if (usesWorkspacePreviewLayout()) {
+            // A folder can be bound while labels are hidden or moved out of the hotseat.
+            // Rebind the current model title when the label becomes visible again.
+            if (show && !TextUtils.equals(mFolderName.getText(), mInfo.title)) {
+                mFolderName.setText(mInfo.title);
+            }
+            mFolderName.setContainerTextVisibility(show);
+        }
         mFolderName.setVisibility(show ? VISIBLE : INVISIBLE);
         if (mFolderName != null && mFolderName.getLayoutParams() instanceof FrameLayout.LayoutParams lp) {
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
@@ -295,7 +307,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 int bottomPadding = mDefaultLabelPaddingBottom != -1 ? mDefaultLabelPaddingBottom : mFolderName.getPaddingBottom();
                 mFolderName.setPadding(mFolderName.getPaddingLeft(), topPadding, mFolderName.getPaddingRight(), bottomPadding);
             }
-            mFolderName.setLayoutParams(lp);
+            // These are the existing layout parameters. Calling setLayoutParams here
+            // would request another pass while the parent is measuring this icon.
+            if (!isInLayout() && !isLayoutRequested()) mFolderName.requestLayout();
         }
     }
 
@@ -395,6 +409,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             lp.width = FrameLayout.LayoutParams.MATCH_PARENT;
             lp.topMargin = 0;
             lp.leftMargin = 0;
+            icon.mFolderName.setSingleLine(true);
+            icon.mFolderName.setEllipsize(TextUtils.TruncateAt.END);
+            icon.mFolderName.setGravity(Gravity.CENTER);
             icon.mFolderName.setCenterVertically(false);
             icon.mFolderName.setCompoundDrawables(null, null, null, null);
             icon.mFolderName.setPadding(0, 0, 0, 0);
@@ -1216,9 +1233,6 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         if (isSelected()) {
             drawWorkspaceItemSelectionHighlight(canvas, this);
         }
-        if (shouldShowFolderName() && usesWorkspacePreviewLayout()) {
-            layoutFolderName();
-        }
         super.dispatchDraw(canvas);
 
         if (!mBackgroundIsVisible) return;
@@ -1334,8 +1348,6 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 ? mActivity.getDeviceProfile().getAllAppsProfile().getIconSizePx()
                 : mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx();
 
-        updateTextVisibility();
-
         if (!usesWorkspacePreviewLayout() && shouldCenterIcon) {
             int cellHeightPx;
             if (showLabel) {
@@ -1382,34 +1394,18 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 Rect bgBounds = new Rect();
                 mBackground.getBounds(bgBounds);
 
-                Paint.FontMetrics fm = mFolderName.getPaint().getFontMetrics();
-                int textHeight = (int) Math.ceil(fm.bottom - fm.top);
-                int measuredHeight = mFolderName.getMeasuredHeight();
-                if (measuredHeight > textHeight) {
-                    textHeight = measuredHeight;
-                }
-
-                float density = mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx() / 60.f;
-                int gap = Math.round(6f * density);
-
                 int textWidth = getWidth();
-                if (textWidth <= 0) {
-                    textWidth = mFolderName.getMeasuredWidth();
-                }
-                int textLeft = 0;
-                int textTop = bgBounds.bottom + gap;
-                int maxBottom = getHeight();
-                if (maxBottom > 0 && textTop + textHeight > maxBottom) {
-                    textTop = Math.max(bgBounds.bottom + 2, maxBottom - textHeight);
-                }
+                int textHeight = Math.min(getHeight(), getFolderLabelHeight());
+                if (textWidth <= 0 || textHeight <= 0) return;
 
-                mFolderName.setPadding(0, 0, 0, 0);
-                if (textWidth > 0 && textHeight > 0) {
-                    mFolderName.measure(
-                            MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(textHeight, MeasureSpec.EXACTLY));
-                }
-                mFolderName.layout(textLeft, textTop, textLeft + textWidth, textTop + textHeight);
+                int gap = mActivity.getDeviceProfile().getWorkspaceProfile()
+                        .getIconDrawablePaddingPx();
+                int textTop = Math.min(getHeight() - textHeight,
+                        bgBounds.bottom + Math.max(0, gap));
+                mFolderName.measure(
+                        MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(textHeight, MeasureSpec.EXACTLY));
+                mFolderName.layout(0, textTop, textWidth, textTop + textHeight);
             } else {
                 mFolderName.setVisibility(INVISIBLE);
             }
@@ -1506,8 +1502,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     public void onTitleChanged(CharSequence title) {
-        if (mFolderName.shouldShowLabel()) {
-            mFolderName.applyLabel(title);
+        if (mFolderName.shouldShowLabel() && title != null) {
+            mFolderName.applyLabel(title.toString());
         } else {
             mFolderName.setText(title);
         }

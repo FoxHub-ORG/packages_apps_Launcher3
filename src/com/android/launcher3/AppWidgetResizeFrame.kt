@@ -475,28 +475,13 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         val bgBounds = TempRect
         folderIcon.getFolderBackgroundBounds(bgBounds)
 
-        val dp = launcher.deviceProfile
-        val density = dp.workspaceProfile.iconSizePx / 60f
-        val gap = Math.round(6f * density)
-        val bottomPadding = Math.round(4f * density)
-
-        val hasLabel = folderIcon.shouldShowFolderName() && folderIcon.folderLabelHeight > 0
-        val bottom = if (hasLabel) {
-            val labelBottom = bgBounds.bottom + gap + folderIcon.folderLabelHeight + bottomPadding
-            labelBottom.toFloat().coerceAtMost(folderIcon.height.toFloat())
-        } else {
-            bgBounds.bottom.toFloat()
-        }
-
-        folderResizeOutlineBounds.set(
-            bgBounds.left.toFloat(),
-            bgBounds.top.toFloat(),
-            bgBounds.right.toFloat(),
-            bottom,
-        )
+        // Keep the resize handle on the card, independent of the title and font scale.
+        folderResizeOutlineBounds.set(bgBounds)
+        val outset = minOf(backgroundPadding * 0.5f, 3f * resources.displayMetrics.density)
+        folderResizeOutlineBounds.inset(-outset, -outset)
 
         folderResizeOutlinePath.reset()
-        val cornerRadius = folderIcon.previewBackgroundCornerRadius
+        val cornerRadius = folderIcon.previewBackgroundCornerRadius + outset
         folderResizeOutlinePath.addRoundRect(
             folderResizeOutlineBounds,
             cornerRadius,

@@ -66,7 +66,6 @@ import com.android.launcher3.widget.RoundedCornerEnforcement;
 public class PreviewBackground extends DelegatedCellDrawing {
 
     private static final boolean DRAW_SHADOW = false;
-    private static final boolean DRAW_STROKE = false;
 
     @VisibleForTesting protected static final int CONSUMPTION_ANIMATION_DURATION = 100;
 
@@ -242,8 +241,8 @@ public class PreviewBackground extends DelegatedCellDrawing {
             backgroundTop + backgroundHeight);
         if (isWorkspace && labelHeight > 0 && availableSpaceY > 0) {
             int iconSize = grid.getWorkspaceProfile().getIconSizePx();
-            int gap = Math.round(6f * (iconSize / 60.f));
-            int maxBgBottom = availableSpaceY - labelHeight - gap;
+            int gap = Math.max(0, grid.getWorkspaceProfile().getIconDrawablePaddingPx());
+            int maxBgBottom = Math.max(1, availableSpaceY - labelHeight - gap);
             if (outBounds.bottom > maxBgBottom) {
                 int shift = outBounds.bottom - maxBgBottom;
                 outBounds.top = Math.max(0, outBounds.top - shift);
@@ -620,7 +619,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
     }
 
     public void animateBackgroundStroke() {
-        if (!DRAW_STROKE) {
+        if (!mIsWorkspace || !isMultiSpan()) {
             return;
         }
 
@@ -640,15 +639,16 @@ public class PreviewBackground extends DelegatedCellDrawing {
     }
 
     public void drawBackgroundStroke(Canvas canvas) {
-        if (!DRAW_STROKE) {
+        if (!mIsWorkspace || !isMultiSpan()) {
             return;
         }
-        mPaint.setColor(setColorAlphaBound(mStrokeColor, mStrokeAlpha));
+        int stroke = Color.alpha(mStrokeColor) == 0 ? Color.WHITE : mStrokeColor;
+        mPaint.setColor(setColorAlphaBound(stroke, mStrokeAlpha / 3));
         mPaint.setStyle(Paint.Style.STROKE);
         mPaint.setStrokeWidth(mStrokeWidth);
 
         mStrokeBoundsF.set(getBoundsAtScale(mScale));
-        mStrokeBoundsF.inset(1f, 1f);
+        mStrokeBoundsF.inset(mStrokeWidth / 2f, mStrokeWidth / 2f);
         drawShapeInBounds(canvas, mStrokeBoundsF, mScale, mPaint);
     }
 
