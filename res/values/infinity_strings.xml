@@ -17,7 +17,7 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
     <!-- Application name -->
-    <string name="infinity_app_name" translatable="false">Infinity-X Launcher</string>
+    <string name="infinity_app_name" translatable="false">FluidOS Launcher</string>
 
     <!-- Folder titles -->
     <string name="google_folder_title" translatable="false">Google</string>
@@ -380,7 +380,7 @@
         <item>Time for some good music</item>
         <item>Starting from the ground zero</item>
         <item>So you finally dived into INFINITY!</item>
-        <item>Welcome to Infinity-X</item>
+        <item>Welcome to FluidOS</item>
         <item>Do something nice today</item>
         <item>No illusions, welcome to reality!</item>
         <item>Thank you for your support</item>
