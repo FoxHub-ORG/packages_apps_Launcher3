@@ -276,20 +276,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         return true;
     }
 
-    private final android.content.BroadcastReceiver mClockUnlock =
-            new android.content.BroadcastReceiver() {
-        @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
-            android.view.View clock = findViewById(com.android.launcher3.R.id.fluid_clock_widget);
-            if (clock == null || !isShown() || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
-            clock.animate().cancel();
-            clock.setScaleX(1.08f);
-            clock.setScaleY(1.08f);
-            clock.setTranslationY(-14f * getResources().getDisplayMetrics().density);
-            clock.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(340)
-                    .setInterpolator(new android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f))
-                    .start();
-        }
-    };
+    private final FluidClockTransition mClockUnlock = new FluidClockTransition(this);
     private boolean mClockRegistered;
 
     @Override
@@ -300,8 +287,8 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
                 && com.android.launcher3.FluidClockProvider.class.getName()
                         .equals(getAppWidgetInfo().provider.getClassName())) {
             getContext().registerReceiver(mClockUnlock,
-                    new android.content.IntentFilter(android.content.Intent.ACTION_USER_PRESENT),
-                    android.content.Context.RECEIVER_NOT_EXPORTED);
+                    new android.content.IntentFilter(FluidClockTransition.ACTION),
+                    "android.permission.STATUS_BAR_SERVICE", null, Context.RECEIVER_EXPORTED);
             mClockRegistered = true;
         }
         checkIfAutoAdvance();
@@ -314,6 +301,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         // We can't directly use isAttachedToWindow() here, as this is called before the internal
         // state is updated. So isAttachedToWindow() will return true until next frame.
         if (mClockRegistered) {
+            mClockUnlock.cancel();
             getContext().unregisterReceiver(mClockUnlock);
             mClockRegistered = false;
         }

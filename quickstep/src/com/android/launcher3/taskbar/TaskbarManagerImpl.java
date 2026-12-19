@@ -145,6 +145,45 @@ public class TaskbarManagerImpl {
     public static final Uri ENABLE_TASKBAR_URI = LineageSettings.System.getUriFor(
             LineageSettings.System.ENABLE_TASKBAR);
 
+    private static final String DESKTOP_BAR = "com.fluidos.action.DESKTOP_BAR";
+    private final android.util.SparseArray<android.os.IBinder> mDesktopBars =
+            new android.util.SparseArray<>();
+
+    // Only hide app icons. Gesture navigation and three-button controls stay available.
+    private void updateDesktopBar(TaskbarActivityContext taskbar) {
+        boolean active = mDesktopBars.get(taskbar.getDisplayId()) != null;
+        taskbar.getControllers().taskbarViewController.getTaskbarIconAlpha()
+                .get(TaskbarViewController.ALPHA_INDEX_FLUID_DESKTOP).setValue(active ? 0f : 1f);
+    }
+
+    private void onDesktopBar(Intent intent) {
+        int display = intent.getIntExtra("display", -1);
+        if (display < 0 || intent.getExtras() == null) return;
+        android.os.IBinder token = intent.getExtras().getBinder("token");
+        if (token == null) return;
+        if (intent.getBooleanExtra("visible", false)) {
+            if (mDesktopBars.get(display) == token) return;
+            try {
+                token.linkToDeath(() -> getTaskbarUiThread().execute(
+                        () -> clearDesktopBar(display, token)), 0);
+            } catch (android.os.RemoteException dead) {
+                return;
+            }
+            mDesktopBars.put(display, token);
+            TaskbarActivityContext taskbar = getTaskbarForDisplay(display);
+            if (taskbar != null) updateDesktopBar(taskbar);
+        } else {
+            clearDesktopBar(display, token);
+        }
+    }
+
+    private void clearDesktopBar(int display, android.os.IBinder token) {
+        if (mDesktopBars.get(display) != token) return;
+        mDesktopBars.remove(display);
+        TaskbarActivityContext taskbar = getTaskbarForDisplay(display);
+        if (taskbar != null) updateDesktopBar(taskbar);
+    }
+
     public static final int TASKBAR_SETTING_UNSET = -1;
 
     public static int resolveTaskbarEnabled(int rawValue, boolean isLargeScreen) {
@@ -452,6 +491,13 @@ public class TaskbarManagerImpl {
         }
 
         mResources.initializeDisplays();
+        SimpleBroadcastReceiver desktopReceiver = new SimpleBroadcastReceiver(
+                mBaseContext, UI_HELPER_EXECUTOR, getTaskbarUiThread(), this::onDesktopBar);
+        desktopReceiver.register(actionsFilter(DESKTOP_BAR), RECEIVER_EXPORTED,
+                "android.permission.STATUS_BAR", () -> mBaseContext.sendBroadcast(
+                        new Intent("com.fluidos.action.QUERY_DESKTOP_BAR")
+                                .setPackage("com.android.axion.axpcmode")));
+        cleanupTasks.addCloseable(getTaskbarUiThread(), desktopReceiver);
 
         if (!mUserUnlocked) {
             Runnable unlockTask = this::onUserUnlocked;
@@ -936,6 +982,7 @@ public class TaskbarManagerImpl {
             resource.setCurrentTaskbar(taskbar);
             taskbarRootLayout.addView(taskbar.getDragLayer());
             taskbarRootLayout.setVisibility(getTaskbarVisibility(taskbar.isUserSetupComplete()));
+            updateDesktopBar(taskbar);
             taskbar.notifyUpdateLayoutParams();
         } finally {
             Trace.endSection();

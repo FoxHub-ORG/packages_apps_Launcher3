@@ -131,7 +131,8 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
     public static final int ALPHA_INDEX_BUBBLE_BAR = 7;
     public static final int ALPHA_INDEX_RECREATE = 8;
 
-    private static final int NUM_ALPHA_CHANNELS = 9;
+    static final int ALPHA_INDEX_FLUID_DESKTOP = 9;
+    private static final int NUM_ALPHA_CHANNELS = 10;
 
     /** Only used for animation purposes, to position the divider between two item indices. */
     public static final float DIVIDER_VIEW_POSITION_OFFSET = 0.5f;

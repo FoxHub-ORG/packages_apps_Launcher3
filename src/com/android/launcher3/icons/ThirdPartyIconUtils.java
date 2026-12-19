@@ -23,6 +23,10 @@ class ThirdPartyIconUtils {
             return CustomClock.getClock(context, icon, resolver.clockData());
         }
 
+        if (icon == null) {
+            icon = com.fluidos.icons.FluidIcons.get(context, key.componentName.getPackageName());
+        }
+
         // Google Clock goes second, but only if the icon pack does not override it.
         if (icon == null && key.componentName.equals(DynamicClock.DESK_CLOCK)) {
             String packageName = key.componentName.getPackageName();

@@ -65,6 +65,7 @@ constructor(
 
     override fun getApplicationInfoHash(appInfo: ApplicationInfo) =
         mSystemState.withAdditionalValues(
+            "fluid-icons-v1",
             (appInfo.sourceDir?.hashCode() ?: 0).toString(),
             appInfo.longVersionCode.toString(),
         )
